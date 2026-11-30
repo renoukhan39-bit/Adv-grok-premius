@@ -28,6 +28,20 @@ subscription sign-in, or with unpriced models, cap tokens.
 Days and months are UTC, as the usage ledger's are. The reset time is shown
 in the server's own time zone.
 
+## Downloading usage insights
+
+In Settings, open the usage page and choose a period. **Download report (JSON)**
+under the overview saves the loaded period and time zone, the current and
+previous totals, the time buckets, the hour-of-week grid, and per-model figures.
+It uses the same authorized data as the charts. The JSON includes token counts,
+turn and error counts, and recorded timing where available. It excludes
+per-person and per-bot breakdowns and individual traces.
+
+Cost fields are in USD. They can include list-price estimates and the dollar
+equivalent of subscription activity. A missing price is distinct from zero.
+The JSON describes its cost semantics, and unpriced turns remain in the usage
+counts. The existing CSV download still exports the usage ledger.
+
 ## Reading usage from a bot
 
 `usage_limits` reports AI account subscription quotas when called without

@@ -11455,6 +11455,8 @@
   "insights.tokensByPerson": "Tokens por pessoa",
   "insights.other": "Outros",
   "insights.breakdown": "Detalhamento",
+  "insights.exportReport": "Baixar relatório (JSON)",
+  "insights.exportFailed": "Não foi possível baixar o relatório de uso.",
   "insights.byHour": "Por hora",
   "insights.share": "Participação",
   "changes.open": "O que mudou",

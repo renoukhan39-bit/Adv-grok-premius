@@ -10,4 +10,6 @@ The beta adds an LM Studio connection check, model recommendations, folder knowl
 
 The two-model comparison preview can be enabled with `VITE_MODEL_COMPARISON=1`. It runs each prompt in a separate Ask conversation locked to the chosen model.
 
+Usage Insights can download its selected-period aggregates as JSON, with cost estimates identified in the report.
+
 See the [implementation status](IMPLEMENTATION_STATUS.md) for the exact changes, validation, and remaining work.

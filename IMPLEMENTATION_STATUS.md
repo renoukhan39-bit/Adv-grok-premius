@@ -20,6 +20,7 @@ Branch `feat/adv-grok-premius-v1` started from `b23d42cf1`. The baseline web bui
 | P1 | Built-in team templates | TESTED | Eight templates in the existing gallery and additive import flow. Catalog, renderer, import, and isolated repeated-install checks passed. |
 | P1 | Automation run history | TESTED | Authorized, stable, paginated run history for scheduled, webhook, and connected-app runs. Renderer and isolated Team Cloud visibility checks passed. |
 | P2 | Source and patch preview | TESTED | Team files opens bounded source, HTML and patches in the existing code viewer. Test coverage includes inert HTML and a late response after the preview is closed. |
+| P2 | Usage Insights export | TESTED | A selected-range JSON download from the authorized chart data. The report labels costs as estimates and excludes raw trace and conversation data. Tests verify stale ranges, connection changes, and report content. |
 | P0 | Beta version and release routing | TESTED | `1.0.0-beta.1` metadata, matched data format record, manual prerelease dispatch and stable channel protection. Version and workflow guards passed. Native release jobs remain unverified. |
 
 ## Files and test coverage
@@ -36,6 +37,7 @@ Branch `feat/adv-grok-premius-v1` started from `b23d42cf1`. The baseline web bui
 - Templates add `shared/built-in-teams.ts` and update `TeamLibraryPanel.tsx`. Tests cover authorizations, portable content, repeated import, and the built-in gallery with catalog connectivity unavailable.
 - Automation history adds `shared/routine-history.ts` and `AutomationRunHistory.tsx`, and extends the existing authenticated routines endpoint. Tests cover stable pagination, status, visibility and actor scoping.
 - Source preview extends `TeamFilesPage.tsx` and its component tests. It uses the existing authorized download endpoint and bounded text reader.
+- Usage Insights export updates `UsageInsights.tsx`, adds `src/lib/usage-insights-export.ts` and `UsageInsights.dom.test.ts`, and shares the download helper with memory export. It uses the already-loaded chart response and needs no new endpoint.
 
 The existing database format is retained. The release data format record tracks the beta version. New project knowledge is stored separately from existing conversations and settings. New comparisons add an optional model lock to their conversations. The local preference changes preserve explicit analytics choices and use the existing theme storage. Upstream license notices, desktop application identifiers, deep links, and package names remain in use.
 
@@ -60,3 +62,5 @@ The existing database format is retained. The release data format record tracks 
 The early full `pnpm test` run reported 43,600 passes, 193 failures, 355 skips, and three todos. It preceded the integration fixes. An untouched baseline replay reproduced 56 representative failures in tests for process and filesystem controls, inherited provider environment, and desktop runtime assumptions. The full matrix and native jobs remain release gates.
 
 The repository's frozen install, focused Vitest suites, isolated API fixtures, and locale and contrast checks passed. The broker had 139 passing tests. Electron's Node suite had 2,305 passes and 12 skips, and its syntax checker validated 479 modules. The packaged-server smoke started the bundle without workspace dependencies and verified startup, API, backup, and trust behavior. See [releasing](docs/releasing.md) for build commands and platform prerequisites.
+
+The beta web build and its isolated production smoke passed. Vite reported the main app chunk at 767.87 kB gzip for the first beta checkpoint, up from 760.77 kB gzip on the base build. Runtime performance and native packaging are still tracked as release work.

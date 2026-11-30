@@ -1,4 +1,5 @@
 import { t } from "./i18n";
+import { downloadFile } from "./download-file";
 import { fetchMemoryDoc, fetchMemoryJournal, fetchMemoryOverview, MEMORY_INDEX, type MemoryDoc } from "./memory";
 import { relayLink } from "./relay-server";
 
@@ -36,15 +37,8 @@ export async function exportMemory(botId: string, mine: boolean, signal?: AbortS
 
 export function downloadMemory(botName: string, data: Awaited<ReturnType<typeof exportMemory>>): void {
   const name = botName.replace(/[^\p{L}\p{N} _-]+/gu, "").trim().slice(0, 100) || "bot";
-  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `${name}-${data.scope === "personal" ? "personal-" : ""}memory.json`;
-  try {
-    document.body.appendChild(link);
-    link.click();
-  } finally {
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
+  downloadFile(
+    `${name}-${data.scope === "personal" ? "personal-" : ""}memory.json`,
+    new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
+  );
 }

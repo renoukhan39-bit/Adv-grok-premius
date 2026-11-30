@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { ArrowDownRight, ArrowUpRight, Loader2 } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Download, Loader2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { activeLocale, documentLanguage, t } from "@/lib/i18n";
 import { modelColor, modelFamily } from "@/lib/model-color";
+import { relayLink } from "@/lib/relay-server";
 import { formatTokens, usdText } from "@/lib/usage";
+import { downloadUsageInsights } from "@/lib/usage-insights-export";
 import { formatCost, formatDuration } from "@/lib/usage-trace";
 import { api, useStore } from "@/state/store";
 import type { LocaleKey } from "@/locales";
@@ -36,18 +38,25 @@ function viewerTimeZone(): string {
   }
 }
 
-function useUsageInsights(range: { from: string; to: string }, version: number): { data: UsageInsights | null; error: string | null; loading: boolean } {
+function useUsageInsights(range: { from: string; to: string }, version: number) {
   const key = `${range.from}|${range.to}`;
-  const [state, setState] = useState<{ data: UsageInsights | null; error: string | null; key: string | null }>({ data: null, error: null, key: null });
+  const connection = relayLink();
+  const [state, setState] = useState<{ data: UsageInsights | null; error: string | null; key: string | null; connection: typeof connection }>({
+    data: null, error: null, key: null, connection,
+  });
   useEffect(() => {
     let current = true;
     const query = `from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}&tz=${encodeURIComponent(viewerTimeZone())}`;
     void api(`/api/usage/insights?${query}`)
-      .then((data: UsageInsights) => { if (current) setState({ data, error: null, key }); })
-      .catch((cause) => { if (current) setState((prev) => ({ data: prev.key === key ? prev.data : null, error: cause instanceof Error ? cause.message : String(cause), key })); });
+      .then((data: UsageInsights) => { if (current) setState({ data, error: null, key, connection }); })
+      .catch((cause) => { if (current) setState((prev) => ({
+        data: prev.key === key && prev.connection === connection ? prev.data : null,
+        error: cause instanceof Error ? cause.message : String(cause), key, connection,
+      })); });
     return () => { current = false; };
-  }, [range.from, range.to, version, key]);
-  return { data: state.data, error: state.error, loading: state.key !== key };
+  }, [range.from, range.to, version, key, connection]);
+  const matches = state.connection === connection;
+  return { data: matches ? state.data : null, error: matches ? state.error : null, loading: !matches || state.key !== key, connection };
 }
 
 const locale = () => documentLanguage(activeLocale());
@@ -641,7 +650,8 @@ export function UsageInsightsPanel({ range, version, metric, groupLabel, card }:
   groupLabel: GroupLabel;
   card: string;
 }) {
-  const { data, error, loading } = useUsageInsights(range, version);
+  const { data, error, loading, connection } = useUsageInsights(range, version);
+  const [exportError, setExportError] = useState(false);
   if (!data) {
     return (
       <div className={cn(card, "flex items-center gap-2 p-5 text-[13px] text-ink-secondary")}>
@@ -651,7 +661,23 @@ export function UsageInsightsPanel({ range, version, metric, groupLabel, card }:
   }
   return (
     <div className={cn("@container/insights flex flex-col gap-4 transition-opacity duration-150 motion-reduce:transition-none", loading && "opacity-50 delay-150")} data-testid="usage-insights">
-      <div className={card}><Overview data={data} metric={metric} /></div>
+      <div className={card}>
+        <Overview data={data} metric={metric} />
+        <div className="flex flex-wrap items-center gap-2 px-4 pb-4">
+          <button type="button" className="ui-button ui-button-md rounded-full" disabled={Boolean(error) || loading} onClick={() => {
+            try {
+              if (connection !== relayLink()) throw new Error(t("insights.exportFailed"));
+              downloadUsageInsights(data);
+              setExportError(false);
+            } catch {
+              setExportError(true);
+            }
+          }}>
+            <Download size={14} aria-hidden="true" />{t("insights.exportReport")}
+          </button>
+          {exportError && <p role="alert" className="text-[12px] text-danger">{t("insights.exportFailed")}</p>}
+        </div>
+      </div>
       <div className={card}>
         <InsightTiles data={data} />
         <InsightFacts data={data} />
