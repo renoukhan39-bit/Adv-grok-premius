@@ -14,23 +14,22 @@ const keyOf = (instance: InstanceInfo) => `${instance.instanceId}\n${aiSignInKey
 export const aiRuns = (instance: InstanceInfo) =>
   engineReady(instance) && Boolean(instance.models.default.trim() || instance.models.options.some((option) => option.id.trim()));
 
-export type WelcomeAiNow = NonNullable<ReturnType<typeof welcomeAi<InstanceInfo>>> & {
+type Candidate = NonNullable<ReturnType<typeof welcomeAi<InstanceInfo>>>;
+export type WelcomeAiNow = Omit<Candidate, "state"> & {
+  state: AiTestState | "unchecked";
   /** The plain reason its test failed, when it gave one (signed out, a used-up limit…). */
   error?: string;
   /** The same failure as a word from a fixed list, for usage analytics. */
   reason?: string;
-  /** Check again: one more test message. */
-  retry(): void;
+  /** Send one test message to this AI. */
+  check?: () => void;
 };
 
-/** The AI the welcome stands on (welcomeAi), after one tiny test message through the server's check when this sign-in
- * hasn't had one: the server shares a test already under way, and its result also settles the new-bot default. A check
- * that can't be made trusts the AI as before. `enabled` is false for a viewer who can't run checks; `chosen` is the AI the
- * person picked on the welcome, which counts even as OpenCode's free backup; `place` names the first-run flow for usage
- * analytics. */
+/** An explicit check sends one test message to the selected AI. Other connections only contribute their known status. */
 export function useWelcomeAi(instances: readonly InstanceInfo[], enabled = true, chosen: string | null = null,
   place: ConnectAiPlace | null = null): WelcomeAiNow | null {
   const [answers, setAnswers] = useState<Record<string, Known>>({});
+  const [lastAsked, setLastAsked] = useState<string | null>(null);
   const asked = useRef(new Set<string>());
   const live = useRef(true);
   useEffect(() => {
@@ -39,16 +38,19 @@ export function useWelcomeAi(instances: readonly InstanceInfo[], enabled = true,
       live.current = false;
     };
   }, []);
-  const ask = useCallback((key: string, driverKind: string) => {
+  const ask = useCallback((instance: InstanceInfo) => {
+    const key = keyOf(instance);
     if (asked.current.has(key)) return;
     asked.current.add(key);
-    const instanceId = key.slice(0, key.indexOf("\n"));
+    setAnswers((current) => ({ ...current, [key]: { state: "testing" } }));
+    const { instanceId, driverKind } = instance;
+    setLastAsked(instanceId);
     const started = Date.now();
     if (place) connectAiStep("test_started", place, { driverKind });
     void api<Answer>(`/api/instances/${encodeURIComponent(instanceId)}/check`, { method: "POST", body: "{}", timeoutMs: 120_000 })
       .then((answer): Known => answer?.ok === true ? { state: "passed" } : answer?.ok === false
         ? { state: "failed", ...(answer.error ? { error: answer.error } : {}), reason: answer.reason ?? "other" } : { state: "untestable" },
-      (): Known => ({ state: "untestable" }))
+      (): Known => ({ state: "failed", reason: "other" }))
       .then((known) => {
         if (place && known.state !== "untestable") {
           connectAiStep(known.state === "passed" ? "test_ok" : "test_failed", place, { driverKind, seconds: (Date.now() - started) / 1000, reason: known.reason });
@@ -58,25 +60,18 @@ export function useWelcomeAi(instances: readonly InstanceInfo[], enabled = true,
       });
   }, [place]);
   const known = (instance: InstanceInfo): Known | undefined => answers[keyOf(instance)]
-    ?? (instance.aiTest && instance.aiTest !== "testing" ? { state: instance.aiTest, ...(instance.aiTestError ? { error: instance.aiTestError } : {}), ...(instance.aiTestReason ? { reason: instance.aiTestReason } : {}) }
+    ?? (instance.aiTest ? { state: instance.aiTest, ...(instance.aiTestError ? { error: instance.aiTestError } : {}), ...(instance.aiTestReason ? { reason: instance.aiTestReason } : {}) }
       : undefined);
-  const found = welcomeAi(instances, aiRuns, (instance) => known(instance)?.state, (instance) => instance.instanceId === chosen);
-  const asking = enabled && found?.state === "testing" ? keyOf(found.instance) : null;
-  const askingKind = found?.instance.driverKind ?? "";
-  useEffect(() => {
-    if (asking) ask(asking, askingKind);
-  }, [asking, askingKind, ask]);
+  const selected = instances.find((instance) => instance.instanceId === (chosen ?? lastAsked) && aiRuns(instance));
+  const found = welcomeAi(selected ? [selected] : instances, aiRuns, (instance) => known(instance)?.state, (instance) => instance.instanceId === chosen);
   if (!found) return null;
-  const key = keyOf(found.instance);
-  const failure = found.state === "failed" ? known(found.instance) : undefined;
+  const status = known(found.instance);
+  const state = status?.state ?? "unchecked";
   return {
     ...found,
-    ...(failure?.error ? { error: failure.error } : {}),
-    ...(failure?.reason ? { reason: failure.reason } : {}),
-    retry: () => {
-      if (!enabled) return;
-      setAnswers((current) => ({ ...current, [key]: { state: "testing" } }));
-      ask(key, found.instance.driverKind);
-    },
+    state,
+    ...(status?.error ? { error: status.error } : {}),
+    ...(status?.reason ? { reason: status.reason } : {}),
+    ...(enabled && (state === "failed" || state === "unchecked") ? { check: () => ask(found.instance) } : {}),
   };
 }

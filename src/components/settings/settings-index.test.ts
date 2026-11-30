@@ -90,6 +90,12 @@ describe("the pages", () => {
     expect(cloud.filter((found) => found.entry.id === "other-computers")).toEqual([]);
   });
 
+  it("finds AMOLED and accent colors in Appearance in Simple mode", () => {
+    const simple = fullContext({ advanced: false });
+    expect(first("amoled", simple)).toMatchObject({ page: "appearance", anchor: "look" });
+    expect(first("accent color", simple)).toMatchObject({ page: "appearance", anchor: "custom-themes" });
+  });
+
   it("names Phone & devices the same on every place: there is no This server page", () => {
     for (const ctx of Object.values(PEOPLE)) expect(visiblePages(ctx).find((page) => page.id === "phone")?.labelKey).toBe("settings.section.phoneDevices");
     expect(JSON.stringify(SETTINGS_PAGES)).not.toContain("thisServer");

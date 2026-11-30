@@ -85,6 +85,16 @@ describe("default skin", () => {
     expect(await boot()).toMatchObject({ skin: "midnight", advanced: false });
   });
 
+  it("restores AMOLED and selects it in the theme controls", async () => {
+    values.set("omb-skin", "amoled");
+    expect(await boot()).toMatchObject({ skin: "amoled", stored: "amoled" });
+    setOsDark(true);
+    expect(document.documentElement.dataset.skin).toBe("amoled");
+    const { ThemeRow } = await import("@/components/ThemeRow");
+    const theme = renderToStaticMarkup(createElement(ThemeRow));
+    expect([...theme.matchAll(/aria-checked="true"[^>]*>([^<]+)</g)].map(([, label]) => label)).toEqual(["AMOLED"]);
+  });
+
   it("shows System as the theme and the matching look as the selected skin in Appearance on a fresh install", async () => {
     os.dark = true;
     await boot();

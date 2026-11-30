@@ -10,6 +10,8 @@ import { api, ApiError } from "@/state/api";
 import { useStore } from "@/state/store";
 import { TOOL_PAGE_TITLE, ToolPage, ToolPageActions, ToolPageHeader } from "../ToolPageShell";
 import { serverFetch } from "@/lib/relay-server";
+import { CodeBlock } from "../CodeBlock";
+import { readTableResponse } from "../TableFilePreview";
 
 // Team files: the Team Cloud's one shared folder (server/routes/team-files.ts), for every teammate and bot. A folder list
 // with breadcrumbs, upload by button or drop, new folder, download, rename, delete (an admin anything, a member what they
@@ -19,13 +21,24 @@ const BASE = "/api/team-files";
 const PREVIEW_MAX_BYTES = 1024 * 1024;
 const TEXT = new Set(["txt", "md", "markdown", "csv", "tsv", "json", "log"]);
 const PICTURE = new Set(["png", "jpg", "jpeg", "gif", "webp"]);
+const SOURCE_LANGUAGES = new Map([
+  ["js", "javascript"], ["mjs", "javascript"], ["cjs", "javascript"], ["jsx", "jsx"], ["ts", "typescript"], ["tsx", "tsx"],
+  ["py", "python"], ["rs", "rust"], ["go", "go"], ["java", "java"], ["sql", "sql"], ["sh", "bash"],
+  ["yaml", "yaml"], ["yml", "yaml"], ["toml", "toml"], ["html", "html"], ["htm", "html"], ["css", "css"],
+  ["diff", "diff"], ["patch", "diff"],
+]);
 const REFUSALS: Partial<Record<TeamFilesRefusal, LocaleKey>> = {
   exists: "teamFiles.error.exists", forbidden: "teamFiles.error.forbidden", not_found: "teamFiles.error.notFound",
   bad_path: "teamFiles.error.badName", link: "teamFiles.error.badName",
 };
 
 const extension = (name: string) => (name.includes(".") ? name.split(".").at(-1)!.toLowerCase() : "");
-export const previewKind = (name: string): "text" | "picture" | null => (TEXT.has(extension(name)) ? "text" : PICTURE.has(extension(name)) ? "picture" : null);
+export const previewKind = (name: string): "text" | "picture" | "source" | null => {
+  const ext = extension(name);
+  if (TEXT.has(ext)) return "text";
+  if (PICTURE.has(ext)) return "picture";
+  return SOURCE_LANGUAGES.has(ext) ? "source" : null;
+};
 export const fileUrl = (path: string, download = false) => `${BASE}/file?path=${encodeURIComponent(path)}${download ? "&download=1" : ""}`;
 const join = (folder: string, name: string) => (folder ? `${folder}/${name}` : name);
 
@@ -67,7 +80,7 @@ export async function uploadFile(folder: string, file: File, uploadMax: number):
 }
 
 type Editing = { kind: "folder" } | { kind: "rename"; entry: TeamFileView } | null;
-type Preview = { entry: TeamFileView; text?: string; tooLarge?: boolean } | null;
+type Preview = { entry: TeamFileView; text?: string; language?: string; tooLarge?: boolean; loading?: boolean } | null;
 
 export function TeamFilesPage() {
   const { state, dispatch } = useStore();
@@ -83,6 +96,7 @@ export function TeamFilesPage() {
   const back = useRef<HTMLButtonElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const loading = useRef<AbortController | null>(null);
+  const reading = useRef<AbortController | null>(null);
   const limits = { uploadMax: listing?.uploadMax ?? 100 * 1024 ** 2, cap: listing?.cap ?? 5 * 1024 ** 3 };
 
   const load = useCallback(async (path: string) => {
@@ -102,7 +116,7 @@ export function TeamFilesPage() {
     }
   }, []);
   useEffect(() => { void load(folder); }, [folder, load]);
-  useEffect(() => () => loading.current?.abort(), []);
+  useEffect(() => () => { loading.current?.abort(); reading.current?.abort(); }, []);
   useEffect(() => { back.current?.focus({ preventScroll: true }); }, []);
 
   const act = async (work: () => Promise<unknown>) => {
@@ -133,16 +147,24 @@ export function TeamFilesPage() {
     if (!window.confirm(t("teamFiles.deleteConfirm", { name: entry.name }))) return;
     void act(() => api(`${BASE}/delete`, { method: "POST", body: JSON.stringify({ path: entry.path }) }));
   };
+  const closePreview = () => { reading.current?.abort(); setPreview(null); };
+  const openFolder = (path: string) => { closePreview(); setFolder(path); };
   const open = async (entry: TeamFileView) => {
-    if (entry.kind === "folder") { setPreview(null); setFolder(entry.path); return; }
+    if (entry.kind === "folder") { openFolder(entry.path); return; }
+    reading.current?.abort();
     const kind = previewKind(entry.name);
-    if (kind !== "text") { setPreview({ entry }); return; }
+    if (kind !== "text" && kind !== "source") { setPreview({ entry }); return; }
     if (entry.size > PREVIEW_MAX_BYTES) { setPreview({ entry, tooLarge: true }); return; }
+    const controller = new AbortController();
+    reading.current = controller;
+    setPreview({ entry, loading: true });
     try {
-      const res = await serverFetch(fileUrl(entry.path));
-      setPreview({ entry, text: res.ok ? await res.text() : "" });
-    } catch {
-      setPreview({ entry, text: "" });
+      const res = await serverFetch(fileUrl(entry.path, kind === "source"), { signal: controller.signal });
+      if (!res.ok) { await res.body?.cancel(); throw new Error("load"); }
+      const source = await readTableResponse(res, controller.signal, PREVIEW_MAX_BYTES, "windows-1252");
+      if (!controller.signal.aborted) setPreview({ entry, text: source, language: SOURCE_LANGUAGES.get(extension(entry.name)) });
+    } catch (error) {
+      if (!controller.signal.aborted) setPreview({ entry, tooLarge: error instanceof Error && error.message === "size" });
     }
   };
   const drop = (event: DragEvent) => {
@@ -174,12 +196,12 @@ export function TeamFilesPage() {
         <div className="mx-auto w-full max-w-4xl p-4 sm:p-6">
           {team && <p className="mb-3 text-[13px] text-ink-secondary">{t("teamFiles.intro", { team })}</p>}
           <nav aria-label={t("teamFiles.title")} className="mb-3 flex flex-wrap items-center gap-1 text-[14px]">
-            <button type="button" className="rounded px-1 text-ink-secondary hover:text-ink" onClick={() => { setPreview(null); setFolder(""); }}>{t("teamFiles.title")}</button>
+            <button type="button" className="rounded px-1 text-ink-secondary hover:text-ink" onClick={() => openFolder("")}>{t("teamFiles.title")}</button>
             {crumbs.map((part, index) => (
               <span key={index} className="flex items-center gap-1">
                 <span className="text-ink-secondary">/</span>
                 <button type="button" aria-current={index === crumbs.length - 1 ? "page" : undefined} className="rounded px-1 text-ink hover:underline"
-                  onClick={() => { setPreview(null); setFolder(crumbs.slice(0, index + 1).join("/")); }}>{part}</button>
+                  onClick={() => openFolder(crumbs.slice(0, index + 1).join("/"))}>{part}</button>
               </span>
             ))}
           </nav>
@@ -230,11 +252,13 @@ export function TeamFilesPage() {
               <header className="flex items-center gap-2 border-b border-hairline/40 px-3 py-2">
                 <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">{preview.entry.name}</span>
                 <a className="ui-icon-button" href={fileUrl(preview.entry.path, true)} download={preview.entry.name} aria-label={t("teamFiles.download")}><Download size={15} /></a>
-                <button type="button" className="ui-icon-button" aria-label={t("teamFiles.closePreview")} onClick={() => setPreview(null)}><X size={15} /></button>
+                <button type="button" className="ui-icon-button" aria-label={t("teamFiles.closePreview")} onClick={closePreview}><X size={15} /></button>
               </header>
               <div className="max-h-[60vh] overflow-auto p-3">
                 {previewKind(preview.entry.name) === "picture" ? <img src={fileUrl(preview.entry.path)} alt={preview.entry.name} className="mx-auto max-h-[56vh] max-w-full" />
-                  : preview.tooLarge ? <p className="text-[13px] text-ink-secondary">{t("teamFiles.previewTooLarge")}</p>
+                  : preview.loading ? <p role="status" className="text-[13px] text-ink-secondary">{t("markdown.loading")}</p>
+                    : preview.tooLarge ? <p className="text-[13px] text-ink-secondary">{t("teamFiles.previewTooLarge")}</p>
+                      : preview.text !== undefined && preview.language ? <div data-team-file-preview=""><CodeBlock code={preview.text} lang={preview.language} /></div>
                     : preview.text !== undefined ? <pre data-team-file-preview="" className="whitespace-pre-wrap break-words text-[13px] text-ink">{preview.text}</pre>
                       : <p className="text-[13px] text-ink-secondary">{t("teamFiles.noPreview")}</p>}
               </div>

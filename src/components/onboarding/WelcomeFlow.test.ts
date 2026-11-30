@@ -102,10 +102,11 @@ afterEach(async () => {
 describe("a new install's first run", () => {
   it("is two screens with an AI already working: Next, then Create, and it lands in the Chief's chat", async () => {
     await show();
-    expect(host.querySelector("h1")?.textContent).toBe("Meet MausBot");
+    expect(host.querySelector("h1")?.textContent).toBe("Meet Adv-grok-premius");
     expect(host.querySelector("[data-demo-composer]")?.textContent, "reduced motion shows the whole sentence").toContain("Hand off any task to your team of bots");
     for (const gone of ["Step 1", "Back", "Skip", "Your name", "Connect an AI", "Set up later"]) expect(text()).not.toContain(gone);
     expect(button("Next")!.disabled).toBe(false);
+    expect(f.checks).toEqual([]);
 
     await press("Next");
     expect(host.querySelector("[data-welcome]")?.getAttribute("data-welcome"), "the first screen fades out first").toBe("meet");
@@ -126,9 +127,14 @@ describe("a new install's first run", () => {
     expect(saved()).toEqual([{ onboarding: expect.objectContaining({ version: WELCOME_VERSION, hintsSeen: [MET_CHIEF_HINT] }) }]);
   });
 
-  it("counts an AI once it answered one tiny test message, and never before", async () => {
+  it("sends a test only after explicit consent and shows the result", async () => {
     await show();
+    expect(f.checks).toEqual([]);
+    expect(host.querySelector("[data-ai-connected]")).toBeNull();
+    expect(text()).toContain("may count toward your usage");
+    await press("Send a test message to Claude");
     expect(f.checks).toEqual(["/api/instances/claude/check"]);
+    expect(host.querySelector("[data-ai-connected]")?.textContent).toBe("Connected to Claude");
     expect(button("Next")!.disabled).toBe(false);
     expect(host.querySelector("[data-sign-in]")).toBeNull();
   });
@@ -185,7 +191,7 @@ describe("with no AI working yet", () => {
   it("keeps the screen's shape: the pill signs in, and the line under it offers other ways or later", async () => {
     f.state = { ...f.state, instances: [signIn()] };
     await show();
-    expect(host.querySelector("h1")?.textContent).toBe("Meet MausBot");
+    expect(host.querySelector("h1")?.textContent).toBe("Meet Adv-grok-premius");
     expect(button("Next")).toBeUndefined();
     expect(button("Sign in with Claude")).toBeDefined();
     expect(button("Other ways to connect")).toBeDefined();
@@ -222,7 +228,7 @@ describe("with no AI working yet", () => {
     expect(host.querySelector("[data-connect-ai]")).not.toBeNull();
   });
 
-  it("installs OpenCode from its pill and counts its free model once it answered, since the person picked it", async () => {
+  it("installs OpenCode from its pill and offers to test its free model once the catalog arrives", async () => {
     f.state = { ...f.state, instances: [signIn(), notInstalledOpenCode] };
     await show();
     await press("Install OpenCode");
@@ -235,7 +241,8 @@ describe("with no AI working yet", () => {
     expect(f.checks).toEqual([]);
     f.state = { ...f.state, instances: [signIn(), { ...freeOpenCode, aiTest: undefined }] };
     await show();
-    await act(async () => {});
+    expect(f.checks).toEqual([]);
+    await press("Send a test message to OpenCode");
     expect(f.checks).toEqual(["/api/instances/opencodeGo/check"]);
     expect(text()).toContain("Connected to OpenCode");
     expect(button("Next")!.disabled).toBe(false);
@@ -263,7 +270,7 @@ describe("with no AI working yet", () => {
     expect(dialog.querySelector('[data-engine-setup="claude"]')).not.toBeNull();
     await act(async () => { dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
     expect(host.querySelector("[data-connect-ai]")).toBeNull();
-    expect(text(), "Escape closed the dialog only").toContain("Meet MausBot");
+    expect(text(), "Escape closed the dialog only").toContain("Meet Adv-grok-premius");
   });
 
   it("says why an AI didn't answer its test, under the pill and in the dialog with Check again", async () => {
@@ -293,7 +300,8 @@ describe("with no AI working yet", () => {
     await show();
     f.state = { ...f.state, instances: [claude(true)] };
     await show();
-    await act(async () => {});
+    expect(f.checks).toEqual([]);
+    await press("Send a test message to Claude");
     expect(text()).toContain("Connected to Claude");
     expect(button("Next")!.disabled).toBe(false);
     expect(button("Set up later")).toBeUndefined();
@@ -304,7 +312,7 @@ describe("with no AI working yet", () => {
     await show();
     await key("Enter");
     expect(host.querySelector("[data-connect-ai]"), "Enter pressed Connect Claude").not.toBeNull();
-    expect(text()).toContain("Meet MausBot");
+    expect(text()).toContain("Meet Adv-grok-premius");
     await act(async () => { host.querySelector("[data-connect-ai]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
     await key("Escape");
     await tick(100);
@@ -315,7 +323,8 @@ describe("with no AI working yet", () => {
 describe("other first runs", () => {
   it("gives a hosted place's admin the first screen only, then the chat", async () => {
     await show({ hosted: true });
-    expect(text()).toContain("This is your team's shared MausBot");
+    expect(text()).toContain("This is your team's shared Adv-grok-premius");
+    expect(f.checks).toEqual([]);
     await press("Next");
     expect(text()).not.toContain("Introducing your Chief of Staff");
     expect(f.onDone).toHaveBeenCalledExactlyOnceWith(null);

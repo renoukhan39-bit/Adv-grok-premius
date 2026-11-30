@@ -3,7 +3,7 @@
 import { titleCaseModelId, type ModelCatalog, type ProviderDriver } from "../contracts.ts";
 import { operatorEnvKey } from "../credential-env.ts";
 import { isLoopback } from "../provider-key-check.ts";
-import { lmStudioV1Catalog } from "./local-inject.ts";
+import { discoverLmStudio } from "./lm-studio.ts";
 import { isContextName, isOllama, pickedName, serveWithWindow } from "./ollama-context.ts";
 import { isOllamaServer, OLLAMA_PLACEHOLDER_KEY, ollamaOrigin, ollamaUnavailable, onOllamaPort, probeOllama, thinkingEffort, type OllamaModel, type OllamaStatus } from "./ollama.ts";
 import { createOpenAIChatRuntime } from "./openai-chat.ts";
@@ -143,18 +143,6 @@ function openRouterPromptCache(threadId: string | undefined): Record<string, unk
   return { cache_control: { type: "ephemeral" }, ...(threadId ? { session_id: threadId } : {}) };
 }
 
-function loopbackLmStudioV1Url(baseUrl: string): string | null {
-  try {
-    const url = new URL(baseUrl);
-    const host = url.hostname.toLowerCase();
-    if (host !== "127.0.0.1" && host !== "localhost" && host !== "::1") return null;
-    if (url.pathname.replace(/\/+$/, "") !== "/v1") return null;
-    return `${url.origin}/api/v1/models`;
-  } catch {
-    return null;
-  }
-}
-
 function decodeConfig(raw: unknown): OpenAICompatConfig {
   const config = (raw ?? {}) as Record<string, unknown>;
   const reasoningEfforts = decodeReasoningEfforts(config.reasoningEfforts);
@@ -178,7 +166,7 @@ function decodeConfig(raw: unknown): OpenAICompatConfig {
     key: typeof config.key === "string" && config.key ? config.key : undefined,
     model: typeof config.model === "string" && config.model
       ? config.model
-      : ownKey ? undefined : process.env.OPENAI_COMPAT_MODEL || undefined,
+      : ownKey || config.catalog === "lmstudio" ? undefined : process.env.OPENAI_COMPAT_MODEL || undefined,
     // An explicit empty override disables inherited routing; absent still inherits the global pin.
     provider: typeof config.provider === "string"
       ? config.provider || undefined
@@ -222,7 +210,9 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
     const missingKey = !ownKeyVariable || OWN_KEY_ENVS.has(config.apiKeyEnv)
       ? "No API key — open Settings → AI → Providers."
       : `no API key — set ${config.apiKeyEnv} or add it to the instance config`;
-    const seeded = config.catalog === "openai" ? OPENAI_MODELS : isOllamaServer(config) ? NO_MODELS : DEFAULT_MODELS;
+    const lmStudio = config.catalog === "lmstudio";
+    const local = onThisNetwork(config.url);
+    const seeded = config.catalog === "openai" ? OPENAI_MODELS : lmStudio || isOllamaServer(config) ? NO_MODELS : DEFAULT_MODELS;
     let catalog: ModelCatalog = config.managedModels
       ? { default: config.managedModels[0], options: config.managedModels.map(id => ({ id, label: id })) }
       : config.model
@@ -284,40 +274,23 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       if (!apiKey) return;
       if (ollamaCandidate && await listOllama()) return;
       if (config.managedModels) return;
-      try {
-        // Only a server added as LM Studio: any other local server would get a request it never serves.
-        const nativeUrl = config.catalog === "lmstudio" ? loopbackLmStudioV1Url(config.url) : null;
-        if (nativeUrl) {
-          try {
-            const native = await fetch(nativeUrl, {
-              headers: { authorization: `Bearer ${apiKey}` },
-              signal: AbortSignal.timeout(8_000),
-            });
-            if (native.ok) {
-              let parsed: ReturnType<typeof lmStudioV1Catalog> = null;
-              try {
-                parsed = lmStudioV1Catalog(await native.json());
-              } catch {
-                parsed = null;
-              }
-              if (parsed?.ids.length) {
-                const options = parsed.ids.map((id) => ({ id, label: id, custom: true as const }));
-                if (config.model && !options.some((model) => model.id === config.model)) {
-                  options.unshift({ id: config.model, label: config.model, custom: true });
-                }
-                catalog = {
-                  default: config.model ?? options[0]!.id,
-                  options,
-                };
-                return;
-              }
-            }
-          } catch {
-            // Native LM Studio catalog unavailable; try OpenAI-compatible /models below.
-          }
+      if (lmStudio) {
+        const found = await discoverLmStudio(config.url, apiKey);
+        if (found.state !== "connected") return;
+        const options = found.models.map((row) => {
+          const contextWindow = advertisedContextWindow(row);
+          return { id: row.id, label: typeof row.name === "string" && row.name.trim() ? row.name : row.id, custom: true, ...(contextWindow ? { contextWindow } : {}) };
+        });
+        if (config.model && !options.some((model) => model.id === config.model)) {
+          options.unshift({ id: config.model, label: config.model, custom: true });
         }
+        catalog = { default: config.model ?? options[0]?.id ?? "", options };
+        return;
+      }
+      try {
         const response = await fetch(`${config.url}/models`, {
           headers: { authorization: `Bearer ${apiKey}` },
+          ...(local || ollamaCandidate ? { redirect: "error" as const } : {}),
           signal: AbortSignal.timeout(8_000),
         });
         if (!response.ok) return;
@@ -379,7 +352,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       fetchModels(),
     ]) : null;
 
-    const origin = onThisNetwork(config.url) ? config.url.replace(/\/v1$/, "") : null;
+    const origin = local && !lmStudio ? config.url.replace(/\/v1$/, "") : null;
     const servedModel = origin ? async (model: string) => {
       if (!await isOllama(origin)) return model;
       const served = await serveWithWindow(origin, model);
@@ -401,7 +374,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       computerUse: true,
       nudgeAnnouncedAction: true,
       models: () => reasoningCatalog(catalog, reasoningFor),
-      prepareTurn: (turn, signal) => loading && (turn.variant || isOllamaServer(config)) ? waitForCatalog(loading, signal) : undefined,
+      prepareTurn: (turn, signal) => loading && (turn.variant || isOllamaServer(config) || (lmStudio && !turn.model)) ? waitForCatalog(loading, signal) : undefined,
       selectedReasoning: (model, variant) => Boolean(variant && fact(model)?.thinking?.choices.includes(variant)),
       refreshModels: fetchModels,
       imageInput: (model) => fact(model)?.vision ?? true,
@@ -432,7 +405,8 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       missingKeyError: missingKey,
       unavailableReason: missingKey,
       timeoutMs: config.replyWaitMinutes ? config.replyWaitMinutes * 60_000 : idleTimeoutMs(),
-      ...(onThisNetwork(config.url) ? { livenessEveryMs: livenessEveryMs(), localModel: true } : {}),
+      ...(local ? { livenessEveryMs: livenessEveryMs(), localModel: true } : {}),
+      forbidRedirects: local || lmStudio || config.catalog === "ollama",
       reasoning: true,
       billing: "metered",
       includeUsageInCompleted: true,

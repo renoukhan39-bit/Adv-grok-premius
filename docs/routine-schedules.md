@@ -68,6 +68,12 @@ webhook's address stops working at once. Automations left behind by a bot
 deleted in an earlier version are removed the next time OpenMausBot starts, and
 never run meanwhile.
 
+## Run history
+
+Open an automation to see its five most recent runs and any unread failures. Choose **Show run history** to read older runs for that automation, then **Show older runs** to load the next page. Select a run with a conversation to inspect its details.
+
+The history covers schedules, webhooks, and connected-app events. It uses the same retained records and conversation permissions as recent runs. On a Team Cloud, a run in a private conversation remains visible to the people who can read that conversation. The view reads run records without starting or retrying any work.
+
 ## Advanced cron
 
 Cron uses five fields: **minute hour day-of-month month day-of-week**.

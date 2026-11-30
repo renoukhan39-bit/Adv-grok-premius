@@ -4104,5 +4104,6 @@
   "sidebar.threads.hideShort": "Сховати",
   "sidebar.threads.running": "+{count} у роботі",
   "sidebar.threads.more": "ще {count}",
-  "botPanel.library.showAll": "Показати всі"
+  "botPanel.library.showAll": "Показати всі",
+  "settings.customThemes.title": "Ваші теми"
 }

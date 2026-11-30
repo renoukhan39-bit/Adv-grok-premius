@@ -98,8 +98,8 @@ test("a new language redraws main's menu, both trays, the window title and the b
 
   text.set("pt-br");
   context.applyNativeLanguage();
-  assert.deepEqual(calls, [["menu", "Servidor"], ["title", "OpenMausBot — Hospedado: Office (office.example.test)"], ["badge", "Nenhuma conversa não lida"]]);
-  assert.deepEqual(said(trays[0]), ["Abrir o OpenMausBot", "Sair do OpenMausBot"]);
+  assert.deepEqual(calls, [["menu", "Servidor"], ["title", "Adv-grok-premius — Hospedado: Office (office.example.test)"], ["badge", "Nenhuma conversa não lida"]]);
+  assert.deepEqual(said(trays[0]), ["Abrir o Adv-grok-premius", "Sair do Adv-grok-premius"]);
   assert.deepEqual(said(trays[1]), ["My Cloud com acesso a este PC", "Pausar", "Permitir que os Clouds executem comandos neste PC", "Ver atividade"]);
-  assert.equal(trays[1].tip, "OpenMausBot: My Cloud com acesso a este PC");
+  assert.equal(trays[1].tip, "Adv-grok-premius: My Cloud com acesso a este PC");
 });

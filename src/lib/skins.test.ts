@@ -100,11 +100,16 @@ describe("skins", () => {
     },
   );
 
-  it("adds Aurora last, dark, with its light field kept off the picker miniature", () => {
-    expect(SKIN_IDS.at(-1)).toBe("aurora");
+  it("keeps Aurora and AMOLED as the last looks without moving the original looks", () => {
+    expect(SKIN_IDS.slice(-2)).toEqual(["aurora", "amoled"]);
     expect(SKINS.find((s) => s.id === "aurora")?.name).toBe("Aurora");
     expect(css).toMatch(/\[data-skin="aurora"\] \{[^}]*--code-color-scheme: dark;/);
     expect(css).toMatch(/@scope \(\[data-skin="aurora"\]:not\(\[data-skin-preview\]\)\) to \(\[data-skin\]\)\s*\{\s*main\.bg-app\s*\{/);
+  });
+
+  it("gives AMOLED a black canvas with a dark code color scheme", () => {
+    expect(SKINS.find((s) => s.id === "amoled")?.name).toBe("AMOLED");
+    expect(css).toMatch(/\[data-skin="amoled"\] \{[^}]*--code-color-scheme: dark;[^}]*--color-app: #000000;/);
   });
 
   it("describes each skin exactly once", () => {

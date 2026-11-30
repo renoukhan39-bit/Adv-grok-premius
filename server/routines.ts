@@ -461,9 +461,9 @@ export class RoutineManager {
   hasActiveRuns(): boolean { return activeRunsOf(this.runs, this.now()); }
   nextDueAt(): number | null { return nextDueOf(this.planned(this.routines.filter((routine) => routine.target === "room-goal" || !this.options.pausedText?.(routine.botId))), this.runs, this.now()); }
 
-  listRuns(from?: number, to?: number): RoutineRun[] {
+  listRuns(from?: number, to?: number, routineId?: string): RoutineRun[] {
     return this.runs
-      .filter((r) => (from == null || r.scheduledFor >= from) && (to == null || r.scheduledFor <= to))
+      .filter((r) => (routineId == null || routineId === r.routineId) && (from == null || r.scheduledFor >= from) && (to == null || r.scheduledFor <= to))
       .sort((a, b) => b.scheduledFor - a.scheduledFor)
       .map(cloneRun);
   }

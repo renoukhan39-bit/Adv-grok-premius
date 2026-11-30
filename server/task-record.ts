@@ -27,7 +27,7 @@ export type NewThreadLevel = "ask" | "full" | { from: ApprovalMode };
 const levelFrom = (bot: BotRecord, mode: ApprovalMode) => ({ approvalMode: mode, autoApprove: mode === "auto", alwaysAllow: [...(bot.alwaysAllow ?? [])] });
 
 export function buildTask(bot: BotRecord, title?: string, projectId?: string, openedBy?: TaskOpenedBy,
-  approvalMode?: NewThreadLevel, modelSelection?: ModelSelection, cwd?: string | null): TaskRecord {
+  approvalMode?: NewThreadLevel, modelSelection?: ModelSelection, cwd?: string | null, modelLocked = false): TaskRecord {
   const createdAt = Date.now();
   return {
     threadId: newId(),
@@ -38,7 +38,8 @@ export function buildTask(bot: BotRecord, title?: string, projectId?: string, op
     ...(projectId ? { projectId } : {}),
     ...(openedBy ? { openedBy: structuredClone(openedBy) } : {}),
     resumeCursors: {},
-    ...(modelSelection && !sameModelSelection(modelSelection, bot.modelSelection) ? { modelSelection: structuredClone(modelSelection) } : {}),
+    ...(modelSelection && (modelLocked || !sameModelSelection(modelSelection, bot.modelSelection)) ? { modelSelection: structuredClone(modelSelection) } : {}),
+    ...(modelLocked ? { modelLocked: true } : {}),
     ...(typeof approvalMode === "string" ? { approvalMode, autoApprove: false, alwaysAllow: [] } : approvalMode ? levelFrom(bot, approvalMode.from) : botLevel(bot)),
     unread: false,
     activity: "idle",

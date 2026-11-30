@@ -343,6 +343,19 @@ The old whole-file `PUT /api/bots/:id/memory` still works for one release; it
 has no hash check, so it can overwrite what the bot just wrote. Clients should
 move to `PUT /api/bots/:id/memory/file` with `expectedHash`.
 
+## Exporting
+
+Choose **Export memory** in the bot's Memory settings or its memory panel to
+download a JSON file to your device. The export contains the saved memory
+index, topics and daily logs that your session can read, along with their
+relative paths and hashes. It reads the current saved files, so save any
+editor drafts you want included.
+
+A bot-level export includes recent change metadata for the exported files,
+including the source conversation when the journal has one. On Team Cloud,
+the bot panel exports only the signed-in person's layer, without the shared
+journal. The file may contain personal information from the memory itself.
+
 ## What a bot knows about its other conversations
 
 A bot's 1:1 chats and its rooms are separate conversations, and its memory

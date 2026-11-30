@@ -135,6 +135,28 @@ describe("research internal routes", () => {
   const routes = (research = fakeResearch(), credential: () => ServiceCredential | null = () => ownKey, botEnabled = (id: string) => id === "bot-1") =>
     ({ research, handler: createXResearchInternalRoutes({ credential, botEnabled, research: () => research }) });
 
+  it("obtains the current turn's cancellation signal only after authorization and the body recheck", async () => {
+    const controller = new AbortController();
+    const signal = vi.fn(() => controller.signal);
+    const client = vi.fn(() => fakeResearch());
+    const handler = createXResearchInternalRoutes({ credential: () => ownKey, botEnabled: (id) => id === "allowed", research: client });
+    const ctx = {
+      method: "POST",
+      path: "/api/internal/research/call",
+      botId: "denied",
+      ...sink(),
+      signal,
+      readBody: vi.fn(async () => ({ id: "apollo.people.search" })),
+    };
+    await handler(ctx);
+    expect(ctx.readBody).not.toHaveBeenCalled();
+    expect(signal).not.toHaveBeenCalled();
+    expect(client).not.toHaveBeenCalled();
+    await handler({ ...ctx, botId: "allowed" });
+    expect(ctx.readBody.mock.invocationCallOrder[0]).toBeLessThan(signal.mock.invocationCallOrder[0]!);
+    expect(client).toHaveBeenCalledWith(ownKey, controller.signal);
+  });
+
   it("runs search, endpoint and call on the same credential and switch as the X tools, and shows the call's cost", async () => {
     const { research, handler } = routes();
     expect(await callInternal(handler, { path: "/api/internal/research/search", body: { job: "work emails" } })).toMatchObject({ status: 200, body: { query: "q" } });

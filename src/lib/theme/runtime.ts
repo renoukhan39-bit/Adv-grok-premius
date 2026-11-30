@@ -1,14 +1,17 @@
 // The window's custom theme: colours painted over the skin's tokens, the theme's CSS after the app's own, kept in step
 // with the server through `theme` frames. Every way back lives here, outside anything a theme's CSS can hide.
-import { SAFE_LOOK_PARAM, THEME_COLOR_ROLES, themeFileSchema, type ActiveTheme, type ThemeFile } from "../../../shared/theme";
+import { SAFE_LOOK_PARAM, THEME_COLOR_ROLES, themeFileSchema, type ActiveTheme, type ThemeColorRole, type ThemeFile } from "../../../shared/theme";
 import { readColorScheme } from "../color-scheme";
 import { DEFAULT_SKIN_CHOICE, SKIN_IDS, applySkinChoice, readSkin, resolveSkin, subscribeSkin, THEME_SKINS, wearSkin, type SkinChoice } from "../skins";
 import { accentPalette, canvasPalette, modeOf } from "./palette";
 import { applyThemeCss } from "./theme-css";
 import { serverFetch } from "../relay-server";
+import { PHONE_LAYOUT } from "../use-media-query";
 
 const CACHE_KEY = "omb-theme";
 const SAFE_KEY = "omb-safe-look";
+const ACCENT_SURFACES = ["panel", "frame", "card", "composer", "menu", "raised", "raised-hover", "inset", "control"] as const;
+const OPAQUE_HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 
 export type WornTheme = { id: string; theme: ThemeFile };
 
@@ -51,6 +54,16 @@ function clearPaint(root: HTMLElement): void {
   painted = [];
 }
 
+function paintAccent(root: HTMLElement, accent: string, mode: "light" | "dark", colors: Partial<Record<ThemeColorRole, string>>) {
+  const computed = window.getComputedStyle(root);
+  const surface = (role: ThemeColorRole) => {
+    const value = (colors[role] ?? computed.getPropertyValue(`--color-${role}`)).trim();
+    return OPAQUE_HEX.test(value) ? [value] : [];
+  };
+  const ground = surface("app")[0] ?? (mode === "dark" ? "#121212" : "#ffffff");
+  return accentPalette(accent, mode, ground, ACCENT_SURFACES.flatMap(surface));
+}
+
 function paint(): void {
   if (typeof document === "undefined" || painting) return;
   painting = true;
@@ -72,11 +85,14 @@ function paint(): void {
     const variant = theme[mode];
     const canvas = variant?.canvas ?? (theme.canvas && modeOf(theme.canvas) === mode ? theme.canvas : undefined);
     const accent = variant?.accent ?? theme.accent;
+    const canvasColors = canvas ? canvasPalette(canvas, mode) : {};
+    const overrides = { ...theme.colors, ...variant?.colors };
+    root.dataset.theme = worn!.id;
+    applyThemeCss(theme.css ?? "");
     const colors = {
-      ...(canvas ? canvasPalette(canvas, mode) : {}),
-      ...(accent ? accentPalette(accent, mode, canvas ?? (mode === "dark" ? "#121212" : "#ffffff")) : {}),
-      ...theme.colors,
-      ...variant?.colors,
+      ...canvasColors,
+      ...(accent ? paintAccent(root, accent, mode, { ...canvasColors, ...overrides }) : {}),
+      ...overrides,
     };
     for (const role of THEME_COLOR_ROLES) {
       const value = colors[role];
@@ -93,8 +109,6 @@ function paint(): void {
       root.style.setProperty("--tracking-ui", "0");
       painted.push("--font-sans", "--tracking-ui");
     }
-    root.dataset.theme = worn!.id;
-    applyThemeCss(theme.css ?? "");
   } finally {
     painting = false;
     for (const listener of listeners) listener();
@@ -184,6 +198,7 @@ export function startTheme(): void {
   if (typeof matchMedia === "function") {
     try {
       matchMedia("(prefers-color-scheme: dark)").addEventListener("change", paint);
+      matchMedia(PHONE_LAYOUT).addEventListener("change", () => { if (worn) paint(); });
     } catch {
     }
   }

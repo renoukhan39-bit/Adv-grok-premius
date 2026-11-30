@@ -18,7 +18,7 @@ import { approvalModeFor, modelSwitchNeedsAsk } from "../../../shared/approval-m
 
 type Derived = ReturnType<typeof useBotSettingsDerived>;
 
-export const CONVERSATION_ITEMS = ["find", "start-fresh", "share-team", "share-person", "usage", "activity", "inspector"];
+export const CONVERSATION_ITEMS = ["find", "model-comparison", "start-fresh", "share-team", "share-person", "usage", "activity", "inspector"];
 
 /** A ⋯ menu item drawn as a panel row: the same label, icon, value and handler. */
 export function ItemRow({ item }: { item: SidebarMenuItem }) {
@@ -49,7 +49,7 @@ export function DetailsTab({ bot, derived, onOpen }: {
   derived: Derived;
   onOpen: (page: SimplePageId) => void;
 }) {
-  const { items } = useChatMoreItems(bot);
+  const { items, comparison } = useChatMoreItems(bot);
   const dispatch = useStoreDispatch();
   // While a blank chat is open the chat shows it, not the conversation it covers: the Model and Reasoning rows show and
   // set the blank chat's choices, which the first send applies to the conversation it makes.
@@ -68,6 +68,7 @@ export function DetailsTab({ bot, derived, onOpen }: {
 
   return (
     <div data-panel-tabpanel="details">
+      {comparison}
       {/* One row style down the whole tab: flat rows under quiet labels, no cards. */}
       <section data-panel-card="model" className="pt-2">
         <div data-panel-row="model" className={cn(rowCls, "rounded-[8px]")}>

@@ -68,12 +68,12 @@ export type SaveResult =
 /** `mine`: on a Team Cloud, the signed-in person's own layer of the bot's memory rather than the team's. */
 const memoryRoute = (botId: string, mine: boolean) => `/api/bots/${botId}/memory${mine ? "/mine" : ""}`;
 
-export function fetchMemoryOverview(botId: string, mine = false): Promise<MemoryOverview> {
-  return api(memoryRoute(botId, mine));
+export function fetchMemoryOverview(botId: string, mine = false, signal?: AbortSignal): Promise<MemoryOverview> {
+  return api(memoryRoute(botId, mine), signal ? { signal } : undefined);
 }
 
-export function fetchMemoryDoc(botId: string, path: string, mine = false): Promise<MemoryDoc> {
-  return api(`${memoryRoute(botId, mine)}/file?path=${encodeURIComponent(path)}`);
+export function fetchMemoryDoc(botId: string, path: string, mine = false, signal?: AbortSignal): Promise<MemoryDoc> {
+  return api(`${memoryRoute(botId, mine)}/file?path=${encodeURIComponent(path)}`, signal ? { signal } : undefined);
 }
 
 export async function saveMemoryDoc(botId: string, path: string, text: string, expectedHash: string | undefined, mine = false): Promise<SaveResult> {
@@ -95,8 +95,8 @@ export function deleteMemoryDoc(botId: string, path: string, mine = false): Prom
   return api(`${memoryRoute(botId, mine)}/file?path=${encodeURIComponent(path)}`, { method: "DELETE" });
 }
 
-export async function fetchMemoryJournal(botId: string, limit = 50): Promise<MemoryJournalRow[]> {
-  const result: { entries: MemoryJournalRow[] } = await api(`/api/bots/${botId}/memory/journal?limit=${limit}`);
+export async function fetchMemoryJournal(botId: string, limit = 50, signal?: AbortSignal): Promise<MemoryJournalRow[]> {
+  const result: { entries: MemoryJournalRow[] } = await api(`/api/bots/${botId}/memory/journal?limit=${limit}`, signal ? { signal } : undefined);
   return result.entries;
 }
 

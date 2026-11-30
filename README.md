@@ -1,12 +1,14 @@
 <div align="center">
 
-# OpenMausBot
+# Adv-grok-premius
 
-**The open-source Grok Bot alternative: your own team of AI bots, in a chat app.**
+<img src="public/app-icon.svg" width="96" height="96" alt="Adv-grok-premius logo" />
 
-[**openmausbot.com**](https://www.openmausbot.com) &nbsp;·&nbsp; [Download](https://www.openmausbot.com/download) &nbsp;·&nbsp; [Open source Grok Bot alternative, compared](https://www.openmausbot.com/blog/grok-bot-vs-openmausbot)
+**A local-first workspace for AI agents, models, and conversations.**
 
-<sub>OpenMausBot is an open-source Grok Bot alternative: an independent project inspired by **Grok Bot**, and the open-source alternative to **Meta Muse**, **OpenAI dots** and **Cue by Manus** — bring-your-own-agent, local-first, on the models you already have. Also known as **MausBot**; formerly **OpenGrokBot**. Not affiliated with xAI, Meta, OpenAI or Manus.</sub>
+<sub>Adv-grok-premius is an independent fork of <a href="https://github.com/milind-soni/OpenMausBot">OpenMausBot</a>, with upstream copyright and third-party attribution in <a href="NOTICE">NOTICE</a>. Provider credentials and subscriptions are managed through each provider's authorized flow. Adv-grok-premius has no affiliation with xAI, OpenAI, Anthropic or other model providers.</sub>
+
+[Run from source](#quick-start) · [Architecture](docs/architecture.md) · [Roadmap](ROADMAP.md) · [Implementation status](IMPLEMENTATION_STATUS.md)
 
 Every bot in the sidebar is a real agent — Claude or Codex running locally under the hood — with its own
 personality, its own model, its own cloud computer, and its own connected apps.
@@ -355,7 +357,7 @@ Any desktop build can also open the bots of another Windows, macOS, or Ubuntu co
 
 ```sh
 git clone https://github.com/renoukhan39-bit/Adv-grok-premius && cd Adv-grok-premius
-pnpm install
+pnpm install --frozen-lockfile
 
 pnpm dev:server    # harness server → 127.0.0.1:8799
 pnpm dev           # app → http://127.0.0.1:5199
@@ -365,6 +367,8 @@ pnpm dev:desktop   # Electron shell; keep the two commands above running
 Requirements: **macOS, Windows, or Ubuntu 24.04 x64**, **Node 24+**, **pnpm**, and at least one agent CLI — [`claude`](https://claude.com/claude-code),
 [`codex`](https://github.com/openai/codex), or [`grok`](https://x.ai/cli) — installed and logged in. They appear
 in the model picker automatically.
+
+For local models, see [Ollama and LM Studio setup](docs/local-ai.md). Press **Ctrl+K** or **Cmd+K** to find conversations or run a workspace command. In **Settings → Appearance → Light or dark**, choose **AMOLED** for a black workspace. To change accents, open **Your themes**, create or edit a theme, choose an accent, and save and apply the theme.
 
 Package the desktop application:
 
@@ -461,10 +465,10 @@ dedicated receiver through a hosted relay or a tool such as Tailscale Funnel.
 
 ## Status
 
-Early but real — the loop works end to end: message → agent → streamed reply → tools → approvals →
-computer use. macOS, Windows, and Ubuntu 24.04 x64 have released builds; Ubuntu remains a beta with the
-capability limits above. Rough edges to expect: hosted/mobile connectivity is still being built, and webhook
-triggers currently use the local receiver rather than an always-on hosted relay.
+The conversation loop supports streaming, agent tools, approvals, and computer use on supported systems.
+This branch prepares Adv-grok-premius v1.0.0-beta.1. The macOS, Windows, and Ubuntu downloads above are upstream releases.
+See the [implementation status](IMPLEMENTATION_STATUS.md) for beta validation and [troubleshooting](docs/troubleshooting.md) for local setup.
+Webhook triggers use the local receiver. Remote access requirements depend on the deployment.
 Hosted voice needs an ElevenLabs, Fish Audio, or xAI key; built-in Mac and local Chatterbox voices need no cloud key. Take-turns calls and the composer mic listen on-device on macOS and through Fish Audio speech-to-text on Windows and Linux (the same Fish Audio key as voices). See [`docs/voice-mode.md`](docs/voice-mode.md) for the design and the known gaps.
 
 Contributions welcome — the driver SPI in [`server/contracts.ts`](server/contracts.ts) is deliberately
@@ -479,8 +483,8 @@ see [Other model providers](apps/docs/content/docs/providers/model-providers.mdx
 ## Privacy
 
 Usage analytics are optional and anonymous: product events and a once-a-day count of what is set up, never keys,
-names, addresses or conversations. Turn them off in Settings → General → Usage analytics;
-[`docs/analytics.md`](docs/analytics.md) lists every event and property.
+names, addresses or conversations. Usage analytics start off. To opt in or change a saved choice, open
+**Settings → General → Usage analytics**. The [analytics documentation](docs/analytics.md) lists the recipient, events, and properties.
 
 ## Support the project
 

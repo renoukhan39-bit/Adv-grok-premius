@@ -39,9 +39,9 @@ describe("brand", () => {
     expect(brand()).toEqual(DEFAULT_BRAND);
   });
 
-  it("names the product MausBot, or a white-label brand file by its own name", () => {
+  it("uses the independent product name unless an applied brand supplies its own", () => {
     applyBrand({ brand: DEFAULT_BRAND, source: "default", file: "" });
-    expect(productName()).toBe("MausBot");
+    expect(productName()).toBe("Adv-grok-premius");
     expect(brand().name).toBe("OpenMausBot");
     applyBrand({ brand: { name: "Acme Bots" }, source: "file", file: "/data/brand.json" });
     expect(productName()).toBe("Acme Bots");
@@ -70,4 +70,16 @@ describe("the tab icon", () => {
 it.each(["index.html", "rail.html"])("%s starts with the product's name as its title", (page) => {
   const html = readFileSync(new URL(`../../${page}`, import.meta.url), "utf8");
   expect(html).toContain(`<title>${PRODUCT_NAME}</title>`);
+});
+
+it("uses the product name and matching local icons for mobile web installation", () => {
+  const html = readFileSync(new URL("../../index.html", import.meta.url), "utf8");
+  expect(html).toContain(`name="apple-mobile-web-app-title" content="${PRODUCT_NAME}"`);
+  const manifest = JSON.parse(readFileSync(new URL("../../public/manifest.webmanifest", import.meta.url), "utf8"));
+  expect(manifest.name).toBe(PRODUCT_NAME);
+  expect(manifest.short_name).toBe(PRODUCT_NAME);
+  for (const icon of manifest.icons) {
+    const png = readFileSync(new URL(`../../public${icon.src}`, import.meta.url));
+    expect(icon.sizes).toBe(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`);
+  }
 });

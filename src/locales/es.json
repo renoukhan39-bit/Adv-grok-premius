@@ -6429,5 +6429,6 @@
   "sidebar.threads.hideShort": "Ocultar",
   "sidebar.threads.running": "+{count} en curso",
   "sidebar.threads.more": "{count} más",
-  "botPanel.library.showAll": "Mostrar todo"
+  "botPanel.library.showAll": "Mostrar todo",
+  "settings.customThemes.title": "Tus temas"
 }

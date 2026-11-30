@@ -1,14 +1,19 @@
 # Welcome flow and guided tour
 
-The first run is two screens, then the chat (Oct 27 2026): "Meet OpenMausBot"
-(a composer typing one sentence and Next; with no AI working, the same pill
-signs one in, with "Other ways to connect · Set up later" under it), then
+The first run is two screens, then the chat. "Meet Adv-grok-premius" shows
+a composer typing one sentence and Next. With no AI working, it offers
+sign-in, "Other ways to connect" and "Set up later". It is followed by
 "Introducing your Chief of Staff" over an empty app (Create Chief of Staff, and
 Choose an existing bot where the person has bots). The Chief step shows only
 for a MausBot not yet introduced where no other bot is the Chief. It lands in
 the Chief's chat, where MausBot's three lines, its follow-up (written once by
 the server, `POST /api/bots/:id/helper-followup`) and chips offer only what is
-still missing. The app tour starts only from Settings → Replay app tour.
+still missing. A ready AI can be tested with **Send a test message**. This
+explicit action sends one prompt to the named connection and may count toward
+provider usage. **Next** can continue without testing. On the Chief's screen,
+**Default model** offers catalog models from connected AIs that support bot
+coordination. Saving an explicit choice sets the Chief's default and preserves
+existing conversation overrides. The app tour starts from Settings → Replay app tour.
 
 Launch the isolated full-app fixture following [Chat UI](chat-ui.md):
 
@@ -27,14 +32,14 @@ first-run onboarding through the fixture-only `?onboarding=1` entry. It uses
 the real renderer and fake-engine server. No provider login, real phone
 pairing, native permissions or user workspace is involved.
 
-Assertions cover the two screens: no field, step count, Back or Skip on the
-first; a reload on the second coming back to it; Create landing in the Chief's
+Assertions cover the two screens: no prompt before the explicit connection
+check, a reload on the second coming back to it, and Create landing in the Chief's
 chat with its first messages and one saved follow-up even when the completion
 save fails, and the next browser without this one's mark seeing the welcome
 again, without the Chief step MausBot already had, and saving it (with
-`met-chief-v1`); no app tour after the welcome or a reload; automatic
-starter-model selection and a successful first composer message without opening
-the model picker; every app tour step from Settings, persistence after reload,
+`met-chief-v1`); no app tour after the welcome or a reload; a saved catalog
+model for the Chief and a successful first composer message; every app tour
+step from Settings, persistence after reload,
 Settings replay, skipping while Next is saving, closing a welcome replay while
 its save is pending, and replay on legacy installs with a failed-save retry.
 Screenshots are retained in `.omb-scratch/verify-evidence/onboarding/` with a
@@ -176,14 +181,16 @@ pnpm exec vitest run src/lib/onboarding.test.ts src/lib/welcome-draft.test.ts sr
   Chief's chat with its first messages staged); with none, the first screen
   holding Connect an AI, Next held until one connects and Later moving on;
   Escape and Enter; a reload on the second screen; a hosted admin's one screen;
-  a replay saving nothing about a first chat.
+  a replay saving nothing about a first chat. It checks that opening or
+  skipping the welcome sends no test prompt and that the explicit button sends one.
 - `src/components/onboarding/ChiefIntro.test.ts` covers Create (MausBot made the
   Chief only where there is none, an existing Chief never replaced), Choose with
   its radio list and Confirm (a bot whose AI cannot lead held back), Escape
   leaving only the list, and the choice finishing in a window that runs no
-  animation frames.
+  animation frames. It covers model catalog filtering, save errors and retries,
+  and the persisted-model request preserving existing conversation overrides.
 - `src/components/onboarding/ConnectAi.test.ts` covers the recommended sign-in,
-  Other ways and the failed check.
+  Other ways, the failed check and explicit consent before switching test targets.
 - `src/components/HelperIntro.test.ts` covers MausBot's first messages: the
   three bubbles, the look around, chips for only what is missing, and the
   staged arrival.

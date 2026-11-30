@@ -3535,6 +3535,10 @@
   "engineSetup.apiKey.inline": "ここに貼り付けてください。自動で保存・確認され、モデルがここに表示されます。",
   "commandPalette.searchLabel": "ボット、グループチャット、メッセージを検索",
   "commandPalette.searchPlaceholder": "ボット、グループチャット、メッセージを検索…",
+  "palette.searchLabel": "コマンド、ボット、グループチャット、メッセージを検索",
+  "palette.searchPlaceholder": "検索またはコマンドを実行…",
+  "palette.commands": "コマンド",
+  "palette.searchFailed": "メッセージを検索できませんでした。",
   "keys.treg.placeholder": "treg キーを貼り付け",
   "keys.postiz.placeholder": "PostizのAPIキーを貼り付け",
   "keys.treg.desc": "ボットが treg を通じて X の検索や、企業、人物、資金調達、ニュースなどの調査を行えるようにします。利用料金は treg の残高から差し引かれ、MausBot による制限はありません。",
@@ -7964,5 +7968,6 @@
   "sidebar.threads.hide": "{title} を非表示",
   "sidebar.threads.hideShort": "非表示",
   "sidebar.threads.running": "+{count} 件実行中",
-  "sidebar.threads.more": "他 {count} 件"
+  "sidebar.threads.more": "他 {count} 件",
+  "settings.customThemes.title": "自分のテーマ"
 }

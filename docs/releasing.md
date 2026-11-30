@@ -5,6 +5,25 @@ choose a patch, minor, or custom version. It opens a tiny version-bump PR;
 merging that PR automatically starts **Release** and assembles a draft from the
 exact merge commit. Review and publish the draft when it is ready.
 
+## Development beta
+
+The beta version is `1.0.0-beta.1`. To build web output locally, run
+`pnpm install --frozen-lockfile` and `pnpm build` at the checkout root with
+Node 24 and pnpm 10.33.0. The app output is in `dist/`. Run
+`pnpm test:packaged-server` to build the standalone Node server and check the
+bundle. Native packaging uses `pnpm package:mac` on macOS, `pnpm package:win`
+on Windows, and `pnpm package:linux` on a supported Ubuntu x64 host. These
+commands use the pinned build assets and write packages to `release/`.
+
+A beta requires an explicit **Release** dispatch on the intended ref. Leave
+**publish** unticked to assemble a prerelease draft for review. The beta
+publication path marks the release as a prerelease, leaves the latest stable
+release alone, and does not dispatch npm, Docker, or connector publication.
+Existing installer filenames, application identifiers, and data directories
+remain in use for compatibility.
+
+## Desktop release workflow
+
 The existing **Actions → Release → Run workflow** button remains available for
 reruns and recovery. It
 builds macOS (arm64 + x64, signed, notarized, stapled), Windows, and Ubuntu

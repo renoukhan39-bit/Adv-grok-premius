@@ -1,6 +1,7 @@
 import { track } from "@/lib/analytics";
 import { t } from "@/lib/i18n";
 import { addTemplate } from "@/lib/template-add";
+import { BUILT_IN_TEAMS, builtInTeamMatches } from "../../shared/built-in-teams";
 import { templateDetailsOf } from "@/lib/template-details";
 import { orgCardAction, orgPackagePreview, type OrgLibraryListing, type OrgLibraryPackage } from "@/lib/org-library";
 import type { PackageDocument } from "../../shared/package-format";
@@ -32,6 +33,38 @@ function TeamGlyph() {
     <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-ink/[0.06] text-ink-secondary">
       <Users size={20} />
     </div>
+  );
+}
+
+function TeamPreviewRow({ name, summary, members, metadata = [], loading, disabled, onOpen }: {
+  name: string;
+  summary: string;
+  members: number;
+  metadata?: readonly string[];
+  loading?: boolean;
+  disabled?: boolean;
+  onOpen: () => void;
+}) {
+  const detail = [members === 1 ? t("template.botsOne") : t("template.botsMany", { count: members }), ...metadata].join(" · ");
+  return (
+    <article className="flex min-h-[104px] items-center gap-3 border-b border-hairline/35 px-1 py-4">
+      <TeamGlyph />
+      <div className="min-w-0 flex-1">
+        <h3 className="truncate text-[13px] font-medium text-ink" title={name}>{name}</h3>
+        <p className="mt-0.5 truncate text-[13px] text-ink-secondary" title={summary}>{summary}</p>
+        <p className="mt-1 truncate text-[12px] text-ink-tertiary">{detail}</p>
+      </div>
+      <button
+        type="button"
+        onClick={onOpen}
+        disabled={disabled}
+        aria-label={loading ? undefined : t("orgLibrary.addAria", { name })}
+        className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-raised px-3 text-[13px] font-medium text-ink hover:bg-raised-hover disabled:opacity-40 touch:h-11"
+      >
+        {loading ? <Loader2 size={14} aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <Plus size={14} aria-hidden="true" />}
+        {loading ? t("templates.loadingShort") : t("common.add")}
+      </button>
+    </article>
   );
 }
 
@@ -217,6 +250,7 @@ export function TeamLibraryPanel({
   };
 
   const normalizedSearch = search.trim().toLowerCase();
+  const builtInTeams = BUILT_IN_TEAMS.filter((manifest) => builtInTeamMatches(manifest, normalizedSearch));
   const visibleTeams = (catalog?.teams ?? []).filter((entry) => !normalizedSearch || catalogMatches(entry, normalizedSearch));
   const primary = "flex shrink-0 items-center justify-center gap-2 rounded-full bg-accent px-5 py-2.5 text-[14px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-60";
 
@@ -331,10 +365,27 @@ export function TeamLibraryPanel({
                 </section>
               )}
               <ReadyBotGallery search={search} onDialog={setNestedDialog} onAdded={onClose} />
-              <div className="mb-3 text-[12px] font-medium text-ink-tertiary">
-                {search ? t("templates.searchResults") : t("templates.communityTemplates")}
-              </div>
               {error && <div role="alert" className="mb-3 rounded-lg bg-danger/10 px-3 py-2 text-[13px] text-danger">{error}</div>}
+              {builtInTeams.length > 0 && (
+                <section aria-labelledby="built-in-teams-title" className="mb-8">
+                  <h3 id="built-in-teams-title" className="mb-2 text-[12px] font-medium text-ink-tertiary">{t("templates.builtInTeams")}</h3>
+                  <div className="grid grid-cols-1 gap-x-10 md:grid-cols-2">
+                    {builtInTeams.map((manifest) => (
+                      <TeamPreviewRow
+                        key={manifest.package.id}
+                        name={manifest.package.name}
+                        summary={manifest.package.summary}
+                        members={manifest.package.agents.length}
+                        disabled={busySlug !== null}
+                        onOpen={() => { setError(""); setPending({ details: templateDetailsOf(manifest), manifest }); }}
+                      />
+                    ))}
+                  </div>
+                </section>
+              )}
+              <div className="mb-3 text-[12px] font-medium text-ink-tertiary">
+                {t("templates.communityTemplates")}
+              </div>
               {catalogLoading && (
                 <div className="flex items-center justify-center gap-2 py-24 text-[13px] text-ink-secondary">
                   <Loader2 size={16} className="animate-spin" /> {t("templates.loading")}
@@ -350,35 +401,27 @@ export function TeamLibraryPanel({
                 <div className="grid grid-cols-1 gap-x-10 md:grid-cols-2">
                   {visibleTeams.map((entry) => {
                     const copy = catalogCopy(entry);
+                    const metadata = [
+                      ...(entry.skills.length > 0 ? [entry.skills.length === 1 ? t("template.skillsOne") : t("template.skillsMany", { count: entry.skills.length })] : []),
+                      ...(entry.requires.apps.length > 0 ? [entry.requires.apps.join(", ")] : []),
+                      ...(entry.setupMinutes ? [t("templates.minutes", { count: entry.setupMinutes })] : []),
+                    ];
                     return (
-                      <article key={entry.slug} className="flex min-h-[104px] items-center gap-3 border-b border-hairline/35 px-1 py-4">
-                        <TeamGlyph />
-                        <div className="min-w-0 flex-1">
-                          <h3 className="truncate text-[13px] font-medium text-ink">{copy.name}</h3>
-                          <p className="mt-0.5 truncate text-[13px] text-ink-secondary">{copy.outcome ?? copy.summary}</p>
-                          <p className="mt-1 truncate text-[12px] text-ink-tertiary">
-                            {entry.members === 1 ? t("template.botsOne") : t("template.botsMany", { count: entry.members })}
-                            {entry.skills.length > 0 && ` · ${entry.skills.length === 1 ? t("template.skillsOne") : t("template.skillsMany", { count: entry.skills.length })}`}
-                            {entry.requires.apps.length > 0 && ` · ${entry.requires.apps.join(", ")}`}
-                            {entry.setupMinutes && ` · ${t("templates.minutes", { count: entry.setupMinutes })}`}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => void loadLibraryTeam(entry)}
-                          disabled={busySlug !== null}
-                          aria-label={busySlug === entry.slug ? undefined : t("orgLibrary.addAria", { name: copy.name })}
-                          className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-raised px-3 text-[13px] font-medium text-ink hover:bg-raised-hover disabled:opacity-40"
-                        >
-                          {busySlug === entry.slug ? <Loader2 size={14} aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <Plus size={14} aria-hidden="true" />}
-                          {busySlug === entry.slug ? t("templates.loadingShort") : t("common.add")}
-                        </button>
-                      </article>
+                      <TeamPreviewRow
+                        key={entry.slug}
+                        name={copy.name}
+                        summary={copy.outcome ?? copy.summary}
+                        members={entry.members}
+                        metadata={metadata}
+                        loading={busySlug === entry.slug}
+                        disabled={busySlug !== null}
+                        onOpen={() => void loadLibraryTeam(entry)}
+                      />
                     );
                   })}
                 </div>
               )}
-              {!catalogLoading && catalog && visibleTeams.length === 0 && (
+              {!catalogLoading && catalog && builtInTeams.length === 0 && visibleTeams.length === 0 && (
                 <div className="flex min-h-56 flex-col items-center justify-center text-center">
                   <div className="text-[13px] font-medium text-ink">{t("templates.noneFound")}</div>
                   <div className="mt-1 text-[13px] text-ink-secondary">{t("templates.tryDifferentSearch")}</div>

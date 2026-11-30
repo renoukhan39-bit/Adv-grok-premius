@@ -104,6 +104,12 @@ it("sends events without any stored or current address, polls nothing, and sends
   try {
     const analytics = await import("./analytics");
     await analytics.initAnalytics();
+    analytics.track("before_opt_in");
+    await minutes(11);
+    expect(sent).toEqual([]);
+
+    analytics.setAnalyticsEnabled(true);
+    await analytics.initAnalytics();
     analytics.track("app_snapshot", { bots: 3 });
     await minutes(11);
     // posthog-js gzips each batch with the platform's CompressionStream, which finishes on the real clock, not the fake
@@ -120,6 +126,7 @@ it("sends events without any stored or current address, polls nothing, and sends
     const bodies = await Promise.all(sent.map(({ body }) => bodyText(body)));
     expect(bodies.join("\n")).toContain("app_snapshot");
     expect(bodies.join("\n")).toContain("app_active");
+    expect(bodies.join("\n")).not.toContain("before_opt_in");
     expect(SECRETS.filter((secret) => bodies.some((body) => body.includes(secret)))).toEqual([]);
     const stored = JSON.parse(localStorage.getItem(STORED) ?? "{}") as Record<string, unknown>;
     for (const key of ["$initial_person_info", "$initial_referrer_info", "$initial_campaign_params"]) expect(stored).not.toHaveProperty(key);

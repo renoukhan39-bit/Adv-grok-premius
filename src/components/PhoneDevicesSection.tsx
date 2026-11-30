@@ -29,6 +29,7 @@ import { Layer } from "./Layer";
 import { DialogTitle } from "./settings/SettingsDialog";
 export { DialogTitle };
 import { productName } from "../lib/brand";
+import { NATIVE_PHONE_APP_NAME } from "../../shared/product-name";
 import { useStore } from "@/state/store";
 
 export {
@@ -535,7 +536,7 @@ export function PhoneDevicesSection({ profileEmail = "", focusRequest = 0, simpl
  * desktop app never opens a store or a download. The code itself, and "scan this code", appear only in the dialog. */
 export function PairRow({ reason, children }: { reason?: string | null; children: React.ReactNode }) {
   return (
-    <SettingRow title={t("phone.pair.rowTitle")} subtitle={t("phone.pair.rowLine", { app: productName() })} message={reason ?? undefined}>
+    <SettingRow title={t("phone.pair.rowTitle")} subtitle={t("phone.pair.rowLine", { app: NATIVE_PHONE_APP_NAME })} message={reason ?? undefined}>
       {children}
     </SettingRow>
   );

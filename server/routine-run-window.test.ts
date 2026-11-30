@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import type { Occurrence } from "./routine-ledger.ts";
-import { appRunWindow, NEWEST_RUNS_PER_AUTOMATION, routineHistoryFor, routineRunsFor } from "./routine-run-window.ts";
+import { appRunWindow, NEWEST_RUNS_PER_AUTOMATION, routineHistoryFor, routineRunHistoryPage, routineRunsFor } from "./routine-run-window.ts";
 import type { Routine, RoutineRun } from "./routines.ts";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 10, 1);
 const run = (id: string, routineId: string, daysAgo: number, status: RoutineRun["status"], extra: Partial<RoutineRun> = {}) =>
   ({ id, routineId, routineName: routineId, botId: "b", target: "bot", scheduledFor: NOW - daysAgo * DAY, status, manual: false, ...extra }) as RoutineRun;
-const ids = (runs: readonly RoutineRun[]) => runs.map((candidate) => candidate.id);
+const ids = (runs: readonly Pick<RoutineRun, "id">[]) => runs.map((candidate) => candidate.id);
 
 describe("the app's run window", () => {
   it("keeps recent runs and, whatever their age, the ones a status, a badge or a panel reads", () => {
@@ -67,5 +67,19 @@ describe("the app's run window", () => {
     expect(routineHistoryFor(manager, new URLSearchParams({ history: "hidden" }), visible)).toEqual({});
     expect(routineHistoryFor(manager, new URLSearchParams({ history: "gone" }), visible)).toEqual({});
     expect(routineHistoryFor(manager, new URLSearchParams(), visible)).toEqual({});
+  });
+
+  it("pages one automation's readable runs without gaps when several share the same time", () => {
+    const own = Array.from({ length: 24 }, (_, index) => run(`run-${String(index).padStart(2, "0")}`, "routine", 1, "completed"));
+    const all = [run("unrelated", "other", 0, "completed"), ...[...own].reverse(), run("hidden", "routine", 0, "failed")];
+    const canRead = (candidate: RoutineRun) => candidate.id !== "hidden";
+    const first = routineRunHistoryPage(all, "routine", null, canRead);
+    expect(ids(first.runs)).toEqual(ids(own.slice(0, 20)));
+    expect(first.next).toEqual({ at: NOW - DAY, id: "run-19" });
+
+    const next = routineRunHistoryPage([run("new-run", "routine", 0, "running"), ...all], "routine", first.next, canRead);
+    expect(ids(next.runs)).toEqual(ids(own.slice(20)));
+    expect(next.next).toBeNull();
+    expect(routineRunHistoryPage(all, "missing", null, canRead)).toEqual({ runs: [], next: null });
   });
 });

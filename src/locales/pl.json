@@ -7125,5 +7125,6 @@
   "sidebar.threads.hideShort": "Ukryj",
   "sidebar.threads.running": "+{count} w toku",
   "sidebar.threads.more": "jeszcze {count}",
-  "botPanel.library.showAll": "Pokaż wszystkie"
+  "botPanel.library.showAll": "Pokaż wszystkie",
+  "settings.customThemes.title": "Twoje motywy"
 }

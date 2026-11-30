@@ -36,6 +36,7 @@ import { activeLocale, t } from "@/lib/i18n";
 import { roomMemoryCaptureEnabled } from "@/lib/feature-flags";
 import { api, ApiError, type Bot, type ConfigStatus } from "@/state/store";
 import { Switch } from "../SettingsPrimitives";
+import { MemoryExportButton } from "../MemoryExportButton";
 import { useDesktopCapabilities } from "../DesktopCapabilities";
 import { inputCls } from "./field";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -321,6 +322,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
               <FolderOpen size={14} />
               {t("memory.showFileManager")}
             </button>
+            {active && overview.botId === bot.id && <MemoryExportButton key={bot.id} botId={bot.id} botName={bot.name} />}
           </div>
         )}
       </div>

@@ -68,9 +68,16 @@ jobs:
         run: |
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           current=$(node -p "require('./package.json').version")
+          if [[ ! "$current" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]]; then
+            echo "::error::release version must be X.Y.Z or X.Y.Z-beta.N"
+            exit 1
+          fi
           echo "version=$current" >> "$GITHUB_OUTPUT"
           should_release=true
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
+          if [[ "$GITHUB_EVENT_NAME" = push && "$current" = *-beta.* ]]; then
+            echo "Beta releases require a manual dispatch"
+            should_release=false
+          elif [ "$GITHUB_EVENT_NAME" = push ]; then
             git cat-file -e "$BEFORE:package.json" 2>/dev/null || {
               echo "::error::cannot verify the version before this push; refusing to start a release"
               exit 1
@@ -621,8 +628,12 @@ jobs:
               sleep "$delay"
             done
           }
+          prerelease=()
+          if [[ "$VERSION" = *-beta.* ]]; then
+            prerelease+=(--prerelease)
+          fi
           ensure_draft "$GITHUB_REPOSITORY" --target "$SHA" \
-            --draft --title "OpenMausBot $VERSION" --generate-notes
+            --draft "${prerelease[@]}" --title "Adv-grok-premius $VERSION" --generate-notes
           target=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish)
           target_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$target" --jq .sha)
           test "$target_sha" = "$SHA" || {
@@ -665,6 +676,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
+          if [[ "$VERSION" = *-beta.* ]]; then
+            gh release edit "v$VERSION" \
+              --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+            gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" \
+              --json isDraft,isPrerelease --jq 'select(.isDraft == false and .isPrerelease == true) | true' | grep -q true
+            exit 0
+          fi
           gh release edit "v$VERSION" \
             --repo "$GITHUB_REPOSITORY" --draft=false --latest
           gh release view "v$VERSION" \

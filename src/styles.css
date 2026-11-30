@@ -1149,6 +1149,64 @@
   --identity-chrome: #B3BAC4;
 }
 
+[data-skin="amoled"] {
+  --code-color-scheme: dark;
+  --color-app: #000000;
+  --color-panel: #0c0c0c;
+  --color-raised: #202020;
+  --color-raised-hover: #2c2c2c;
+  --color-composer: #171717;
+  --color-composer-ring: #333333;
+  --color-card: #171717;
+  --color-menu: #171717;
+  --color-menu-hover: color-mix(in srgb, var(--color-raised) 70%, transparent);
+  --color-menu-active: var(--color-raised);
+  --color-inset: #0e0e0e;
+  --color-control: #363636;
+  --color-hairline: #333333;
+  --color-ink: #f5f5f5;
+  --color-ink-secondary: #f5f5f5a8;
+  --color-ink-tertiary: #f5f5f591;
+  --color-accent: #66b3ff;
+  --color-accent-border: #7fc0ff;
+  --color-accent-text: #7fc0ff;
+  --color-accent-ink: #000000;
+  --color-focus: #7fc0ff;
+  --color-bubble-user: #303030;
+  --color-bubble-user-ink: #f5f5f5;
+  --color-success: #38d591;
+  --color-danger: #ff6474;
+  --color-danger-ink: #210409;
+  --color-success-ink: #072114;
+  --color-warning: #ff9800;
+  --color-scrollbar: #383838;
+  --color-maus-line: #f5f5f5;
+  --color-edge: #f5f5f50f;
+  --font-sans: "Geist Variable", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", system-ui, sans-serif;
+  --tracking-ui: 0.012em;
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-3xl: 16px;
+  --radius-4xl: 18px;
+  --identity-green: #009957;
+  --identity-blue: #377FE6;
+  --identity-red: #D94B52;
+  --identity-orange: #E78531;
+  --identity-purple: #865fca;
+  --identity-cyan: #0EA5C6;
+  --identity-pink: #D84F8B;
+  --identity-yellow: #D8A729;
+  --identity-teal: #01A492;
+  --identity-coral: #E5634E;
+  --identity-silver: #A8ADB4;
+  --identity-chrome: #B3BAC4;
+}
+
 /* Every popover and menu in the menu tone, flat in Midnight and on a soft lift in Daylight. A popover's rim is its
    border, never a ring, so clearing box-shadow leaves the rim. */
 .popover-surface {
@@ -3578,7 +3636,7 @@ button:disabled.bg-danger {
   outline-offset: -1.5px;
 }
 :root,
-:is([data-skin="midnight"], [data-skin="foundry"], [data-skin="graphite"], [data-skin="dusk"], [data-skin="halloween"], [data-skin="diwali"], [data-skin="aurora"]) {
+:is([data-skin="midnight"], [data-skin="foundry"], [data-skin="graphite"], [data-skin="dusk"], [data-skin="halloween"], [data-skin="diwali"], [data-skin="aurora"], [data-skin="amoled"]) {
   --radius-menu: 12px;
   --menu-shadow: 0 14px 32px -10px rgb(0 0 0 / 0.7), 0 2px 8px rgb(0 0 0 / 0.35);
 }

@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { PackageDocument } from "../shared/package-format.ts";
+import { BUILT_IN_TEAMS, builtInTeamMatches } from "../shared/built-in-teams.ts";
+import { packageSecretFindings, type PackageDocument } from "../shared/package-format.ts";
 
 const FIXTURES = join(import.meta.dirname, "..", "shared", "package-fixtures");
 const fixture = (name: string): any => JSON.parse(readFileSync(join(FIXTURES, name), "utf8"));
@@ -61,6 +62,50 @@ afterEach(async () => {
 });
 
 describe("importing a whole team", () => {
+  it("adds every built-in team with its own room and no accounts or imported access", async () => {
+    const existingMcp = { notes: { type: "http", url: "https://existing.example.com", enabled: true } };
+    const app = await installation({ servers: existingMcp });
+    app.store.seedIfEmpty();
+    const before = app.store.bots.map((bot) => structuredClone(bot));
+
+    expect(BUILT_IN_TEAMS.map(({ package: pkg }) => pkg.id)).toEqual([
+      "adv-software-development", "adv-research", "adv-study-assistant", "adv-personal-productivity",
+      "adv-data-analysis", "adv-content-creation", "adv-business-planning", "adv-project-management",
+    ]);
+    for (const template of BUILT_IN_TEAMS) {
+      const document = app.parsePackageDocument(JSON.parse(JSON.stringify(template)), { trust: "file" });
+      expect(packageSecretFindings(document)).toEqual([]);
+      expect(document.package.requirements).toEqual({ apps: [], capabilities: [] });
+      const result = app.importer.importPackageDocument(document, { trust: "file", mode: "add" }, app.deps);
+      if (result.alreadyAdded) throw new Error("unexpected");
+      expect(result).toMatchObject({
+        section: document.package.team!.name, connections: [], offeredSkills: [], notes: 0, routines: [], brief: true,
+      });
+      expect(result.bots.map((bot) => bot.name)).toEqual(document.package.agents.map((agent) => agent.name));
+      const lead = app.store.bot(result.bots[0]!.id);
+      expect(lead?.chiefOfStaff).toBe(true);
+      expect(result.groups).toEqual([expect.objectContaining({
+        memberIds: result.bots.map((bot) => bot.id), defaultResponder: { kind: "member", botId: lead!.id },
+      })]);
+      for (const { id } of result.bots) {
+        const bot = app.store.bot(id);
+        expect(bot).toMatchObject({ composio: false, connectorTools: {}, modelSelection: { instanceId: "claude", model: "default-model" } });
+        expect(bot).not.toHaveProperty("mcpServers");
+        expect(bot).not.toHaveProperty("approvalMode");
+        expect(bot).not.toHaveProperty("autoApprove");
+        expect(app.skills.listSkills(id)).toEqual([]);
+      }
+    }
+    expect(app.mcp.servers).toEqual(existingMcp);
+    expect(before.map(({ id }) => app.store.bot(id))).toEqual(before);
+  });
+
+  it("finds built-in teams by their roles and category", () => {
+    expect(BUILT_IN_TEAMS.filter((team) => builtInTeamMatches(team, "  frontend DEVELOPER  "))).toEqual([BUILT_IN_TEAMS[0]]);
+    expect(BUILT_IN_TEAMS.filter((team) => builtInTeamMatches(team, "education"))).toEqual([BUILT_IN_TEAMS[2]]);
+    expect(BUILT_IN_TEAMS.some((team) => builtInTeamMatches(team, "absent"))).toBe(false);
+  });
+
   it("adds every part from a file: persona, picture, brief, Chief, rooms, paused routines, skills off, valueless connections, notes", async () => {
     const app = await installation({ servers: { crm: { type: "http", url: "https://existing.example.com", headers: { Authorization: "Bearer mine" }, enabled: true } } });
     const document: PackageDocument = app.parsePackageDocument(fixture("full-team.v2.json"));

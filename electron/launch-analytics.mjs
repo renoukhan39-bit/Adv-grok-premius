@@ -19,29 +19,8 @@ export const LAUNCH_REASONS = Object.freeze([
 ]);
 const OS = { darwin: "Mac OS X", win32: "Windows", linux: "Linux" };
 
-/** The first version whose page moves an opt-out kept only in its own storage to the desktop's switch on start. */
-const OPT_OUT_KEPT_SINCE = [0, 1, 113];
-
-function atLeast(version, minimum) {
-  const parts = /^(\d+)\.(\d+)\.(\d+)/.exec(typeof version === "string" ? version : "");
-  if (!parts) return false;
-  for (let index = 0; index < 3; index++) {
-    const part = Number(parts[index + 1]);
-    if (part !== minimum[index]) return part > minimum[index];
-  }
-  return true;
-}
-
-/**
- * Security: main sends only where the pages would. The switch says so (`true`), or no choice was kept (`null`) and either
- * this is the computer's first launch or its last launch ran a version whose page had already moved any opt-out kept
- * only in the page's storage into the switch. Packaged builds only, never under the smoke tests or CI.
- */
-export function launchAnalyticsAllowed({ choice, firstLaunch, lastVersion, packaged, env }) {
-  if (!packaged || env.OMB_SMOKE_TEST === "1" || env.CI) return false;
-  if (choice === true) return true;
-  if (choice !== null) return false;
-  return firstLaunch || atLeast(lastVersion, OPT_OUT_KEPT_SINCE);
+export function launchAnalyticsAllowed({ choice, packaged, env }) {
+  return choice === true && packaged && env.OMB_SMOKE_TEST !== "1" && !env.CI;
 }
 
 const allowed = (value, list) => (typeof value === "string" && list.includes(value) ? value : "other");
@@ -59,7 +38,7 @@ export function createLaunchAnalytics({ fetch, choice, lastVersion, version, pla
   const stage = (name, { reason, hidden } = {}) => {
     if (!LAUNCH_STAGES.includes(name) || reached.has(name)) return;
     reached.add(name);
-    if (!launchAnalyticsAllowed({ choice: choice(), firstLaunch, lastVersion, packaged, env })) return;
+    if (!launchAnalyticsAllowed({ choice: choice(), packaged, env })) return;
     const why = reason ?? (name === "server_failed" ? serverFailure : undefined);
     const properties = {
       stage: name, ms: Math.max(0, Math.round(now() - startedAt)), first_launch: firstLaunch, updated,

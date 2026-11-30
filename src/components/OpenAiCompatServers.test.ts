@@ -2,7 +2,8 @@ import { Children, createElement, isValidElement, type ReactElement, type ReactN
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as store from "@/state/store";
-import { BuiltInReplyWait, modelIds, originChanged, OtherOpenAiCompatServers, LmStudioServer, lmStudioBaseUrl } from "./OpenAiCompatServers";
+import { lmStudioBaseUrl } from "../../shared/local-model";
+import { BuiltInReplyWait, modelIds, originChanged, OtherOpenAiCompatServers, LmStudioServer } from "./OpenAiCompatServers";
 
 const fixture = vi.hoisted(() => ({ counting: false, values: [] as unknown[], index: 0, api: vi.fn(), track: vi.fn() }));
 vi.mock("react", async (original) => {
@@ -199,7 +200,7 @@ describe("how long a server may take to reply", () => {
 });
 
 describe("LM Studio and Bionic setup", () => {
-  type Props = { children?: ReactNode; onChange?: (event: { target: { value: string } }) => void; onClick?: () => void; "aria-label"?: string };
+  type Props = { children?: ReactNode; onChange?: (event: { target: { value: string } }) => void; onClick?: () => void; "aria-label"?: string; role?: string };
   const elementNodes = (tree: ReactNode): Array<ReactElement<Props>> =>
     Children.toArray(tree).flatMap((child) => isValidElement<Props>(child) ? [child, ...elementNodes(child.props.children)] : []);
   it("builds the loopback address from the port alone", () => {
@@ -224,6 +225,39 @@ describe("LM Studio and Bionic setup", () => {
     expect(html).not.toContain("Display name");
     expect(html).not.toContain("Model IDs");
     expect(html).not.toContain('aria-label="Base URL"');
+  });
+
+  it("checks models only when asked, without saving the token, and clears the result when the port changes", async () => {
+    fixture.values = [];
+    fixture.api.mockReset();
+    fixture.track.mockReset();
+    fixture.api.mockResolvedValueOnce({ state: "connected", modelCount: 3 });
+    vi.stubGlobal("window", {});
+    vi.spyOn(store, "useStore").mockReturnValue({
+      state: { ...store.initialState, instances: [] }, dispatch: vi.fn(), flushBotPatches: vi.fn(), refreshInstances: vi.fn(), refreshModels: vi.fn(),
+    });
+    const fields = () => {
+      fixture.counting = true;
+      fixture.index = 0;
+      try {
+        return elementNodes(LmStudioServer());
+      } finally {
+        fixture.counting = false;
+      }
+    };
+    const field = (label: string) => fields().find((node) => node.props["aria-label"] === label)!;
+    const status = () => fields().find((node) => node.props.role === "status")?.props.children;
+    field("API token (optional)").props.onChange!({ target: { value: " test-studio-token " } });
+    expect(fixture.api).not.toHaveBeenCalled();
+    fields().find((node) => node.type === "button" && node.props.children === "Check connection")!.props.onClick!();
+    expect(status()).toBe("Checking…");
+    await vi.waitFor(() => expect(status()).toBe("Found 3 models."));
+    expect(fixture.api).toHaveBeenCalledExactlyOnceWith("/api/instances/lmstudio/check", {
+      method: "POST", body: JSON.stringify({ port: "1234", token: "test-studio-token" }), timeoutMs: 10_000,
+    });
+    expect(fixture.track).not.toHaveBeenCalled();
+    field("Port").props.onChange!({ target: { value: "1235" } });
+    expect(status()).toBeNull();
   });
 
   it("adds LM Studio with the placeholder key when the token is empty", async () => {

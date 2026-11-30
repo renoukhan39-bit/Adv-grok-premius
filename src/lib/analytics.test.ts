@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { analyticsEnabled, initAnalytics, optAction, setAnalyticsEnabled } from "./analytics";
+import { optAction } from "./analytics";
 import { appVersion } from "./app-links";
 
 // `loads` counts evaluations of posthog-js (an opted-out session must leave it at 0); `calls` is what would reach PostHog.
@@ -105,21 +105,32 @@ describe("optAction", () => {
 });
 
 describe("the stored choice", () => {
-  it("is on for a fresh install", () => {
-    expect(analyticsEnabled()).toBe(true);
+  it("is off for a fresh install", async () => {
+    const fresh = await freshAnalytics();
+    expect(fresh.analyticsEnabled()).toBe(false);
+    await fresh.initAnalytics();
+    fresh.track("onboarding_step");
+    expect(ph.loads).toBe(0);
+    expect(ph.calls).toEqual([]);
+    expect(store.get("omb-installed")).toBeUndefined();
   });
 
-  it("survives a restart once opted out", () => {
-    setAnalyticsEnabled(false);
-    expect(analyticsEnabled()).toBe(false);
+  it("survives a restart once opted out", async () => {
+    const first = await freshAnalytics();
+    first.setAnalyticsEnabled(false);
+    const restarted = await freshAnalytics();
+    expect(restarted.analyticsEnabled()).toBe(false);
   });
 
-  it("can be turned back on", async () => {
-    setAnalyticsEnabled(false);
-    setAnalyticsEnabled(true);
-    expect(analyticsEnabled()).toBe(true);
-    // Let init finish here rather than write the install marker into the next test.
-    await initAnalytics();
+  it("can explicitly opt in and keeps that choice across a restart", async () => {
+    const first = await freshAnalytics();
+    first.setAnalyticsEnabled(true);
+    await first.initAnalytics();
+    expect(store.get("omb-analytics-opt-out")).toBe("0");
+    const restarted = await freshAnalytics();
+    expect(restarted.analyticsEnabled()).toBe(true);
+    await restarted.initAnalytics();
+    expect(ph.captured.filter(({ event }) => event === "app_opened")).toHaveLength(2);
   });
 
   it("holds an opt-out for the session even when the write is rejected", async () => {
@@ -138,7 +149,8 @@ describe("the stored choice", () => {
     expect(store.get("omb-installed")).toBeUndefined();
   });
 
-  it("treats unusable storage as a fresh install rather than failing", () => {
+  it("defaults to off when storage is unusable", async () => {
+    const fresh = await freshAnalytics();
     vi.stubGlobal("localStorage", {
       getItem: () => {
         throw new Error("denied");
@@ -147,8 +159,34 @@ describe("the stored choice", () => {
         throw new Error("denied");
       },
     });
-    expect(analyticsEnabled()).toBe(true);
-    expect(() => setAnalyticsEnabled(false)).not.toThrow();
+    expect(fresh.analyticsEnabled()).toBe(false);
+    await fresh.initAnalytics();
+    expect(ph.loads).toBe(0);
+    expect(() => fresh.setAnalyticsEnabled(false)).not.toThrow();
+  });
+
+  it.each([
+    [null, null, false],
+    ["invalid", null, false],
+    ["1", null, false],
+    ["0", null, true],
+    ["1", true, true],
+    ["0", false, false],
+  ] as const)("preserves explicit local and desktop choices (%s, %s)", async (stored, desktop, enabled) => {
+    if (stored !== null) store.set("omb-analytics-opt-out", stored);
+    const set = vi.fn().mockResolvedValue(undefined);
+    const window = { ogb: { desktopAnalytics: { enabled: () => desktop, set } } };
+    vi.stubGlobal("window", window);
+    try {
+      const fresh = await freshAnalytics();
+      expect(fresh.analyticsEnabled()).toBe(enabled);
+      await fresh.initAnalytics();
+      expect(ph.loads).toBe(enabled ? 1 : 0);
+      expect(set.mock.calls).toEqual(desktop === null && (stored === "0" || stored === "1") ? [[enabled]] : []);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.stubGlobal("localStorage", baseStorage);
+    }
   });
 });
 
@@ -168,6 +206,8 @@ describe("initAnalytics while opted out", () => {
 });
 
 describe("loading the client", () => {
+  beforeEach(() => { store.set("omb-analytics-opt-out", "0"); });
+
   it("leaves posthog-js out of the startup bundle until initAnalytics runs", async () => {
     const fresh = await freshAnalytics();
     expect(ph.loads).toBe(0);
@@ -370,6 +410,7 @@ describe("app_active", () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
     vi.setSystemTime(new Date(2026, 9, 23, 9, 0));
     store.set("omb-advanced-mode", "0");
+    store.set("omb-analytics-opt-out", "0");
     page = openPage();
   });
   afterEach(() => {

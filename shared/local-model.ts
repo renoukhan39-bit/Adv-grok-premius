@@ -36,3 +36,15 @@ export interface OllamaStatus {
 
 /** Why an Ollama cannot answer now, for the engine list to say in the reader's language. */
 export type OllamaProblem = Pick<OllamaStatus, "state" | "url" | "problem">;
+
+export const LM_STUDIO_PLACEHOLDER_KEY = "lm-studio";
+
+export type LmStudioCheck =
+  | { state: "connected"; modelCount: number }
+  | { state: "auth" | "unavailable" };
+
+export function lmStudioBaseUrl(port: string): string | null {
+  const text = port.trim();
+  if (!/^[1-9]\d{0,4}$/.test(text) || Number(text) > 65535) return null;
+  return `http://127.0.0.1:${text}/v1`;
+}

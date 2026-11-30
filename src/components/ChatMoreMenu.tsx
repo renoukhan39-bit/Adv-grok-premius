@@ -1,5 +1,5 @@
 import { useMemo, useState, type JSX } from "react";
-import { Bug, Copy, Cpu, Download, Gauge, LayoutTemplate, ListChecks, MessagesSquare, Monitor, MoreHorizontal, RotateCcw, Search, Share, SquarePen, UserPlus, UserRound, Users } from "lucide-react";
+import { Bug, Columns2, Copy, Cpu, Download, Gauge, LayoutTemplate, ListChecks, MessagesSquare, Monitor, MoreHorizontal, RotateCcw, Search, Share, SquarePen, UserPlus, UserRound, Users } from "lucide-react";
 import { currentTaskBot, openBotThread, visibleMessages, type Bot } from "@/state/store";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { useShowThreads } from "@/lib/thread-preferences";
@@ -28,10 +28,12 @@ import { openConversationDialog, shareChoices } from "./conversation-share/conve
 import { askBot } from "@/lib/template-share";
 import { TEMPLATE_SHARE_MESSAGE } from "../../shared/share-card";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { comparisonModels } from "@/lib/model-comparison";
+import { ModelComparison } from "./ModelComparison";
 
 /** One item list for the chat's ⋯ menu wherever it sits; it lists the threads whenever the sidebar hides them. The
  * Simple bot panel draws the same items as rows, and its Share button holds the two that export. */
-export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: SidebarMenuItem[]; on: boolean } {
+export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: SidebarMenuItem[]; on: boolean; comparison: JSX.Element | null } {
   const bot = useMemo(() => currentTaskBot(profile), [profile]);
   const messages = useMemo(() => visibleMessages(bot), [bot]);
   const state = useStoreSelector((s) => ({ activityOpen: s.activityOpen, computerOpen: s.computerOpen, inspectorOpen: s.inspectorOpen, instances: s.instances }), sameFields), dispatch = useStoreDispatch();
@@ -39,7 +41,9 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
   const showThreads = useShowThreads();
   const findOpen = useChatFindOpen(bot.threadId);
   const [copyStatus, setCopyStatus] = useState<"copied" | "failed" | null>(null);
+  const [comparing, setComparing] = useState(false);
   const remoteClient = window.ogb?.remoteClient?.active === true;
+  const models = useMemo(() => import.meta.env.VITE_MODEL_COMPARISON === "1" ? comparisonModels(state.instances) : [], [state.instances]);
   const usage = usageSummary(bot, state.instances);
   const hasMessages = messages.length > 0;
   const contextAction = useContextAction();
@@ -97,6 +101,12 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
       onSelect: () => requestChatFind(bot.threadId),
     },
     ...phoneScreen,
+    ...(!remoteClient && profile.yourAccess !== "view" && models.length >= 2 ? [{
+      key: "model-comparison",
+      label: t("compare.title"),
+      icon: <Columns2 size={16} />,
+      onSelect: () => setComparing(true),
+    }] : []),
     ...(showThreads || side === "team" ? [] : [{
       key: "new-thread",
       heading: t("task.list"),
@@ -172,14 +182,17 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
       onSelect: () => dispatch({ type: "toggleInspector" }),
     } satisfies SidebarMenuItem]),
   ];
-  return { items, on: findOpen || state.inspectorOpen || state.activityOpen };
+  return {
+    items, on: findOpen || state.inspectorOpen || state.activityOpen,
+    comparison: comparing ? <ModelComparison bot={profile} models={models} onClose={() => setComparing(false)} /> : null,
+  };
 }
 
 function RoundChatMoreMenu({ bot, phoneHeader }: { bot: Bot; phoneHeader: boolean }) {
-  const { items, on } = useChatMoreItems(bot, phoneHeader);
+  const { items, on, comparison } = useChatMoreItems(bot, phoneHeader);
   const advanced = useAdvancedMode();
   return (
-    <SidebarPopoverMenu
+    <><SidebarPopoverMenu
       items={items}
       ariaLabel={t("chat.more")}
       triggerClassName="rounded-full"
@@ -197,7 +210,7 @@ function RoundChatMoreMenu({ bot, phoneHeader }: { bot: Bot; phoneHeader: boolea
           <MoreHorizontal size={16} />
         </span>
       )}
-    />
+    />{comparison}</>
   );
 }
 
@@ -258,9 +271,9 @@ function ShareMenu({ bot, className }: { bot: Bot; className: string }) {
 
 /** The same menu as the chat header's plain ⋯ in Advanced mode, opening on hover below the header. */
 export function ChatHeaderMenu({ bot }: { bot: Bot }): JSX.Element {
-  const { items, on } = useChatMoreItems(bot);
+  const { items, on, comparison } = useChatMoreItems(bot);
   return (
-    <SidebarPopoverMenu
+    <><SidebarPopoverMenu
       items={items}
       ariaLabel={t("chat.more")}
       openOnHover
@@ -277,6 +290,6 @@ export function ChatHeaderMenu({ bot }: { bot: Bot }): JSX.Element {
           <MoreHorizontal size={16} />
         </span>
       )}
-    />
+    />{comparison}</>
   );
 }

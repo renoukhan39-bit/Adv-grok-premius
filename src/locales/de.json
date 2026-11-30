@@ -4129,5 +4129,6 @@
   "sidebar.threads.hideShort": "Ausblenden",
   "sidebar.threads.running": "+{count} laufen",
   "sidebar.threads.more": "{count} weitere",
-  "botPanel.library.showAll": "Alle anzeigen"
+  "botPanel.library.showAll": "Alle anzeigen",
+  "settings.customThemes.title": "Eigene Designs"
 }

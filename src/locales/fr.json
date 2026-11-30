@@ -3832,5 +3832,6 @@
   "sidebar.threads.hideShort": "Masquer",
   "sidebar.threads.running": "+{count} en cours",
   "sidebar.threads.more": "{count} de plus",
-  "botPanel.library.showAll": "Tout afficher"
+  "botPanel.library.showAll": "Tout afficher",
+  "settings.customThemes.title": "Vos thèmes"
 }

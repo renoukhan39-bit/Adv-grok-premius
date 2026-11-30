@@ -35,6 +35,7 @@ export interface SimpleModelMenuProps extends SimpleMenuActions {
   bot: Pick<Bot, "name" | "color" | "avatarUrl" | "avatarCrop" | "avatarZoom" | "avatarFocusX" | "avatarFocusY" | "mascotBody">;
   botModel: { label: string; title: string };
   thinking?: SimpleThinking | null;
+  recommendation?: ReactNode;
   idPrefix: string;
 }
 
@@ -325,9 +326,11 @@ export function SimpleModelMenu(props: SimpleModelMenuProps) {
         </div>
       </div>
 
-      {(props.thinking || props.onResetVariant || props.onManage) && (
+      {(props.thinking || props.onResetVariant || props.onManage || props.recommendation) && (
         <div data-simple-effort-band className="flex shrink-0 flex-col gap-0.5 p-1.5 pt-0">
           <div role="separator" className={MENU_SEPARATOR} />
+          {props.recommendation}
+          {props.recommendation && props.thinking && <div role="separator" className={MENU_SEPARATOR} />}
           {props.thinking && (
             <>
               <Thinking thinking={props.thinking} labelId={`${idPrefix}-thinking`} />

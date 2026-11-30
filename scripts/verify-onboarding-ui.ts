@@ -65,12 +65,16 @@ await evaluate("fetch('/api/config', {method:'PUT', headers:{'Content-Type':'app
 await evaluate("fetch('/api/bots').then(r => r.json()).then(data => Promise.all(data.bots.filter(bot => bot.defaultBot).map(bot => fetch('/api/bots/' + bot.id, {method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({welcomed:false})}).then(r => r.ok)))).then(oks => oks.length > 0 && oks.every(Boolean))");
 // A new install opens in Simple mode; this page's own writes after the clear would otherwise read as an earlier run.
 await evaluate("localStorage.clear(); sessionStorage.clear(); localStorage.setItem('omb-advanced-mode', '0'); setTimeout(() => { location.search = '?onboarding=1'; }, 0); true");
-await textVisible("Meet OpenMausBot");
+await textVisible("Meet Adv-grok-premius");
 await evaluate("document.documentElement.dataset.reducedMotion = 'true'; true");
 await screenshot("welcome");
-// Two screens, no form: the first asks nothing and shows no steps, Back or Skip.
+// Two screens, with an optional connection check on the first.
 assert.equal(await evaluate("document.querySelectorAll('[data-welcome] input').length"), 0, "no field on the first screen");
 for (const gone of ["Step 1", "Back", "Skip", "Your name"]) assert.equal((await snapshot()).includes(gone), false, gone);
+const claude = await evaluate("fetch('/api/instances').then(r => r.json()).then(data => data.instances.find(engine => engine.instanceId === 'claude'))");
+assert.equal(claude.aiTest, undefined, "opening the welcome sends no test prompt");
+await click(`Send a test message to ${claude.displayName}`);
+await textVisible(`Connected to ${claude.displayName}`);
 await click("Next");
 await textVisible("Introducing your Chief of Staff");
 // A reload on the second screen comes back to it.
@@ -78,6 +82,17 @@ await evaluate("setTimeout(() => location.reload(), 0); true");
 await textVisible("Introducing your Chief of Staff");
 await screenshot("chief");
 console.log("PASS the first run is two screens, and a reload keeps the second");
+
+const selectedChiefModel = await evaluate(`(() => {
+  const select = document.querySelector('[data-chief-intro] select');
+  const choice = [...select.options].find(option => option.value && JSON.parse(option.value)[1] !== ${JSON.stringify(claude.models.default)});
+  if (!choice) return null;
+  select.value = choice.value;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+  const [instanceId, model] = JSON.parse(choice.value);
+  return { instanceId, model };
+})()`);
+assert.ok(selectedChiefModel, "the catalog offers a model besides the recommended default");
 
 // The completion write failing never keeps the person out of the chat.
 await evaluate(`(() => {
@@ -97,6 +112,7 @@ await poll(() => evaluate("document.querySelectorAll('[data-welcome]').length"),
 const first = await evaluate("fetch('/api/bots').then(r => r.json()).then(data => data.bots.find(bot => bot.chiefOfStaff && !bot.hidden))");
 assert.ok(first?.name, "the Chief");
 assert.equal(first.welcomed, true, "MausBot is introduced, so its old first-launch card never comes");
+assert.deepEqual(first.modelSelection, selectedChiefModel, "the Chief's catalog choice was saved");
 const composer = `Message ${first.name}`;
 await textVisible(composer);
 await textVisible(`Hey! I'm ${first.name}. I'm new here.`);
@@ -117,7 +133,7 @@ assert.equal(starter.modelSelection.model, selected.models.default);
 // and this time it is saved.
 // MausBot has met the person by now, so the Chief step is not shown again: Next lands in the Chief's chat.
 await evaluate("localStorage.removeItem('omb-email-gate'); setTimeout(() => location.reload(), 0); true");
-await textVisible("Meet OpenMausBot");
+await textVisible("Meet Adv-grok-premius");
 await click("Next");
 await poll(() => evaluate("document.querySelectorAll('[data-welcome]').length"), 0, "Next lands in the chat");
 await textVisible(composer);
@@ -136,7 +152,7 @@ console.log("PASS the first run lands in the chat with the Chief; the app tour n
 await type(composer, "FIRST_MESSAGE_AFTER_ONBOARDING_7J");
 await ui("press", "--keys", "Enter");
 await poll(() => evaluate(`fetch('/api/threads/${first.threadId}/messages?limit=20').then(r => r.json()).then(data => data.messages.some(message => message.role === 'bot' && message.kind === 'text' && message.turnSucceeded === true))`), true, "first onboarding message completes");
-console.log("PASS connected default selected automatically; first message succeeds without a model pick");
+console.log("PASS the explicit connection check and persisted Chief model work on the isolated provider");
 
 // The app tour still runs from Settings. Complete every live-interface step and verify its server record. A missing
 // optional browser tab may skip itself, but every required anchor must work.
@@ -169,7 +185,7 @@ console.log("PASS Settings replay and Skip queued behind slow Next");
 
 await openSettings();
 await click("Replay welcome tour");
-await textVisible("Meet OpenMausBot");
+await textVisible("Meet Adv-grok-premius");
 await holdConfigWrite();
 await click("Next");
 await poll(() => evaluate("document.querySelectorAll('[data-welcome]').length"), 0, "slow completion cannot trap welcome");

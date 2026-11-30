@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { InstanceConfig, InstanceConfigMap } from "./contracts.ts";
+import { discoverLmStudio } from "./drivers/lm-studio.ts";
 import { isOllamaServer, OLLAMA_PLACEHOLDER_KEY, probeOllama } from "./drivers/ollama.ts";
 
 export const ADDED_ENDPOINT_PREFIX = "openai-compat-";
@@ -89,6 +90,7 @@ export function changeEndpointAddress(
 /** Whether the server at `url` lists its models with `key`: Ollama's own list for an Ollama server, else /models. */
 export async function endpointModelsReadable(config: { url: string; key: string; catalog?: unknown }, timeoutMs = 8_000): Promise<boolean> {
   if (isOllamaServer(config)) return ["ready", "no-models"].includes((await probeOllama(config.url, { key: config.key, timeoutMs })).state);
+  if (config.catalog === "lmstudio") return (await discoverLmStudio(config.url, config.key, timeoutMs)).state === "connected";
   try {
     const response = await fetch(`${config.url}/models`, {
       headers: { authorization: `Bearer ${config.key}` }, redirect: "error", signal: AbortSignal.timeout(timeoutMs),

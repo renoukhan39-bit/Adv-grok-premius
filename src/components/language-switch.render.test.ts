@@ -165,7 +165,7 @@ describe("a language switch", () => {
     const field = () => document.querySelector<HTMLInputElement>('[role="dialog"] input')?.placeholder;
     const before = field();
     await speak("pt-br");
-    expect(field()).toBe(t("commandPalette.searchPlaceholder"));
+    expect(field()).toBe(t("palette.searchPlaceholder"));
     expect(field()).not.toBe(before);
   });
 });

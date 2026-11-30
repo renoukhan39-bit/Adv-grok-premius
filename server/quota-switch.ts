@@ -219,7 +219,7 @@ export function createQuotaSwitch(deps: QuotaSwitchDeps): QuotaSwitch {
       const flags = deps.turnStops.read?.(threadId, event.turnId)?.flags;
       const cause = deps.turnStops.failureCause(event);
       const scope = turnLimitScope(event, flags, cause);
-      if (!scope) return null;
+      if (!scope || store.taskByThread(bot.id, threadId)?.modelLocked) return null;
       const thread = store.projectBotForTask(bot.id, threadId) ?? bot;
       const from = thread.modelSelection;
       if (scope === "engine") limited.add(from.instanceId);

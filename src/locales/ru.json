@@ -7179,5 +7179,6 @@
   "sidebar.threads.hideShort": "Скрыть",
   "sidebar.threads.running": "+{count} в работе",
   "sidebar.threads.more": "ещё {count}",
-  "botPanel.library.showAll": "Показать все"
+  "botPanel.library.showAll": "Показать все",
+  "settings.customThemes.title": "Ваши темы"
 }

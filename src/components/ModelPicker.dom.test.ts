@@ -98,6 +98,39 @@ afterEach(() => {
   host.remove();
 });
 
+describe("suggesting a model", () => {
+  it("shows the reason without changing the model and keeps the normal provider permission check when applied", async () => {
+    fixture.instances = [claude(three), {
+      instanceId: "fixture-local", driverKind: "openai-compat", displayName: "Fixture local",
+      snapshot: { state: "available", authenticated: true },
+      models: { default: "large", options: [{ id: "large", label: "Large", contextWindow: 131_072 }] },
+    }];
+    render({ ...scout(), approvalMode: "edits" });
+    await openWith("ArrowDown");
+    const disclosure = document.querySelector<HTMLButtonElement>("[data-model-recommendation]")!;
+    disclosure.focus();
+    press("Enter", disclosure);
+    const select = document.querySelector<HTMLSelectElement>("select")!;
+    flushSync(() => { select.value = "context"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+
+    expect(menu()?.textContent).toContain("Fixture local · Large");
+    expect(menu()?.textContent).toContain("Largest reported context window");
+    expect(fixture.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "setModel" }));
+
+    const use = document.querySelector<HTMLButtonElement>("[data-use-recommendation]")!;
+    use.focus();
+    press("Enter", use);
+    const dialog = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
+    expect(dialog.textContent).toContain("Switch model with Ask permissions?");
+    expect(fixture.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "setModel" }));
+    const confirm = [...dialog.querySelectorAll("button")].find((button) => button.textContent === "Switch with Ask")!;
+    flushSync(() => confirm.click());
+    expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({
+      type: "setModel", selection: { instanceId: "fixture-local", model: "large" }, resetApprovalToAsk: true,
+    }));
+  });
+});
+
 describe("choosing a model with the keyboard", () => {
   it("opens from the chip, starts on the current model, moves with the arrows and picks with Enter", async () => {
     fixture.instances = [{ ...claude(three), capabilities: {} }];

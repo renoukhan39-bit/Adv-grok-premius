@@ -5,10 +5,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { introStaged, stageIntro, useWelcomingBot } from "@/lib/default-bot";
 import { setLocale } from "@/lib/i18n";
-import type { Bot } from "@/state/store";
+import type { Bot, InstanceInfo } from "@/state/store";
 
-const f = vi.hoisted(() => ({ state: {} as { bots: Bot[]; instances: unknown[] }, dispatch: vi.fn(), landed: vi.fn(), onDone: vi.fn(), onLeave: vi.fn(), reduced: true }));
-vi.mock("@/state/store", () => ({ useStore: () => ({ state: f.state, dispatch: f.dispatch }) }));
+const f = vi.hoisted(() => ({ state: {} as { bots: Bot[]; instances: InstanceInfo[] }, dispatch: vi.fn(), api: vi.fn(), landed: vi.fn(), onDone: vi.fn(), onLeave: vi.fn(), reduced: true }));
+vi.mock("@/state/store", () => ({ api: f.api, useStore: () => ({ state: f.state, dispatch: f.dispatch }) }));
 vi.mock("@/components/Avatar", () => ({ BotAvatar: () => null, MausAvatar: () => null }));
 vi.mock("@/components/mascot-clock", () => ({ usePrefersReducedMotion: () => f.reduced }));
 vi.mock("@/lib/default-bot", async (original) => ({ ...(await original<typeof import("@/lib/default-bot")>()), useViewerEmail: () => null }));
@@ -22,8 +22,11 @@ const bot = (id: string, name: string, extra: Partial<Bot> = {}): Bot => ({
   modelSelection: { instanceId: "claude", model: "m" }, messages: [], ...extra,
 });
 const maus = (extra: Partial<Bot> = {}) => bot("maus", "MausBot", { defaultBot: {}, chiefOfStaff: true, color: "chrome", ...extra });
-const CLAUDE = { instanceId: "claude", capabilities: { agentsMcp: true } };
-const CHAT_ONLY = { instanceId: "chat-only", capabilities: { agentsMcp: false } };
+const CLAUDE: InstanceInfo = {
+  instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", capabilities: { agentsMcp: true },
+  snapshot: { state: "available", authenticated: true }, models: { default: "m", options: [] },
+};
+const CHAT_ONLY: InstanceInfo = { ...CLAUDE, instanceId: "chat-only", displayName: "Chat only", capabilities: { agentsMcp: false } };
 
 let host: HTMLDivElement, root: Root;
 let welcoming: string | null = null;
@@ -52,6 +55,7 @@ beforeEach(() => {
   HTMLElement.prototype.animate = vi.fn(() => ({ onfinish: null, oncancel: null, cancel() {} }) as unknown as Animation);
   setLocale("en");
   f.dispatch.mockReset();
+  f.api.mockReset().mockResolvedValue({});
   f.landed.mockReset();
   f.onDone.mockReset();
   f.onLeave.mockReset();
@@ -108,6 +112,34 @@ describe("Create", () => {
     await show();
     await choose("Create Chief of Staff");
     expect(patches()).toEqual([{ type: "updateBot", botId: "maus", patch: { welcomed: true, sidebarHidden: false, chiefOfStaff: true } }]);
+  });
+
+  it("saves a selected catalog model with the Chief, preserving conversation model choices", async () => {
+    f.state.instances = [{ ...CLAUDE, models: {
+      default: "blocked",
+      options: [{ id: "m", label: "Allowed" }, { id: "blocked", label: "Blocked", orgBlocked: true }, { id: "update", label: "Update", needsCliUpdate: "1" }],
+    } }, CHAT_ONLY, { ...CLAUDE, instanceId: "signed-out", snapshot: { state: "available", authenticated: false } }];
+    await show();
+    const select = host.querySelector("select")!;
+    expect([...select.options].map((option) => option.textContent)).toEqual(["Use the recommended model", "Claude · Allowed"]);
+    await act(async () => {
+      select.value = select.options[1]!.value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(f.api).not.toHaveBeenCalled();
+    f.api.mockRejectedValueOnce(new Error("Service unavailable"));
+    await press("Create Chief of Staff");
+    expect(host.querySelector("[role=alert]")?.textContent).toBe("Couldn't save the model. Try again or choose another.");
+    expect(f.landed).not.toHaveBeenCalled();
+
+    await choose("Create Chief of Staff");
+    expect(f.api).toHaveBeenLastCalledWith("/api/bots/maus", {
+      method: "PATCH",
+      body: JSON.stringify({ welcomed: true, modelSelection: { instanceId: "claude", model: "m" }, requireAvailableModel: true, keepThreadModels: true }),
+      timeoutMs: 10_000,
+    });
+    expect(patches()).toEqual([]);
+    expect(f.onDone).toHaveBeenCalledExactlyOnceWith("maus");
   });
 
   it("ignores clicks, Enter and Space for its first 300 ms, so a double click on Next presses nothing", async () => {

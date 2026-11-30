@@ -40,7 +40,9 @@ beforeEach(() => {
     }
     if (!url.pathname.includes("/memory/mine")) return reply(403, { error: "forbidden: this session lacks the admin scope" });
     const path = url.searchParams.get("path") ?? (init?.body ? JSON.parse(String(init.body)).path : "MEMORY.md");
-    if (url.pathname.endsWith("/mine")) return reply(200, { topics: Object.keys(files).filter((file) => file.startsWith("memory/")).map((file) => ({ path: file })) });
+    if (url.pathname.endsWith("/mine")) return reply(200, {
+      botId: "scout--member-ada", topics: Object.keys(files).filter((file) => file.startsWith("memory/")).map((file) => ({ path: file })), logs: [],
+    });
     if (method === "PUT") files[path] = JSON.parse(String(init!.body)).text;
     if (method === "DELETE") delete files[path];
     const text = files[path] ?? "";
@@ -54,6 +56,7 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const settle = () => act(async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setTimeout(resolve, 0)); });
@@ -75,6 +78,29 @@ it("counts those notes on the Library tab", async () => {
   await act(async () => root.render(createElement(LibraryTab, { bot, onOpen: () => {} })));
   await settle();
   expect(host.querySelector('[data-panel-page="memory"]')?.textContent).toContain("1 note");
+});
+
+it("downloads personal memory without requesting bot-level files, journal or shared notes", async () => {
+  teamLines = [{ id: "shared", text: "Team-only line", at: 1, yours: true }];
+  await act(async () => root.render(createElement(MemoryPage, { bot, derived: {} as never })));
+  await settle();
+  calls.length = 0;
+
+  const objectUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:memory-export");
+  const names: string[] = [];
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { names.push(this.download); });
+  const button = [...host.querySelectorAll("button")].find((item) => item.textContent === "Export memory")!;
+  await act(async () => button.click());
+  await settle();
+
+  expect(calls).toHaveLength(4);
+  expect(calls.every(([method, path]) => method === "GET" && path.startsWith("/api/bots/scout/memory/mine"))).toBe(true);
+  expect(names).toEqual(["Scout-personal-memory.json"]);
+  const blob = objectUrl.mock.calls[0]?.[0] as Blob;
+  const data = JSON.parse(await blob.text());
+  expect(data).toMatchObject({ scope: "personal", botId: "scout", provenance: [] });
+  expect(data.files.map(({ path }: { path: string }) => path)).toEqual(["MEMORY.md", "memory/food.md"]);
+  expect(JSON.stringify(data)).not.toContain("Team-only line");
 });
 
 it("lists the lines the person saved to the team's memory beside their own notes, and takes one out through the team route", async () => {

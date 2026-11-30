@@ -1,5 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { EVALS_LANE, PACKAGED_SERVER_LANE, vitestLane } from "./ci-linux-lanes.mjs";
@@ -164,6 +166,41 @@ describe("CI concurrency", () => {
       .map((match) => `scripts/${match[1]}`);
     expect(imports).toContain("scripts/ci-scope.mjs");
     expect(sparse.sort()).toEqual(["scripts/release-ci.mjs", ...imports].sort());
+  });
+
+  it("keeps the beta on a manually dispatched prerelease channel", () => {
+    const release = parse(readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8"));
+    const pin = release.jobs.prepare.steps.find((step: { id?: string }) => step.id === "pin");
+    const betaVersion = 'node() { echo "1.0.0-beta.1"; }';
+    const dir = mkdtempSync(join(tmpdir(), "omb-beta-dispatch-"));
+    const output = join(dir, "output");
+    try {
+      for (const [event, shouldRelease] of [["push", false], ["workflow_dispatch", true]] as const) {
+        const dispatch = spawnSync("bash", ["-e", "-c", `${betaVersion}\n${pin.run}`], {
+          cwd: dir,
+          env: { ...process.env, GITHUB_OUTPUT: "output", GITHUB_EVENT_NAME: event },
+          encoding: "utf8",
+        });
+        expect(dispatch.status, dispatch.stderr).toBe(0);
+        const outputs = readFileSync(output, "utf8");
+        expect(outputs).toContain("version=1.0.0-beta.1");
+        expect(outputs).toContain(`should_release=${shouldRelease}`);
+        rmSync(output);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+
+    const publish = release.jobs.assemble.steps.find((step: { name?: string }) => step.name === "Publish (only when asked to)");
+    expect(publish.if).toBe("${{ inputs.publish }}");
+    const fakeGh = 'gh() { printf "%s\\n" "$*" >&2; if [[ "$2" = view ]]; then echo true; fi; }';
+    const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", `${fakeGh}\n${publish.run}`], {
+      env: { ...process.env, VERSION: "1.0.0-beta.1", GITHUB_REPOSITORY: "fixture/workspace" },
+      encoding: "utf8",
+    });
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stderr).toContain("release edit v1.0.0-beta.1 --repo fixture/workspace --draft=false --prerelease --latest=false");
+    expect(result.stderr).not.toContain("workflow run");
   });
 
   it("builds the Windows Defender check's installer exactly as the release's Windows job does", () => {

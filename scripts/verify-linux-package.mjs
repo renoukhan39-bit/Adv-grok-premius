@@ -24,6 +24,7 @@ import {
   CLOUDFLARED_VERSION,
   executableTarget,
 } from "./prepare-cloudflared.mjs";
+import product from "../electron/product.cjs";
 
 const require = createRequire(import.meta.url);
 const { validateDriverCandidate } = require("../electron/cua-linux.cjs");
@@ -473,7 +474,7 @@ function verifySystemPackage(extracted, label, packageType) {
   requireFile(scalableIcon);
   const desktop = readFileSync(desktopFile, "utf8");
   for (const expected of [
-    "Name=OpenMausBot",
+    `Name=${product.PRODUCT_NAME}`,
     "Exec=/opt/OpenMausBot/openmausbot %U",
     "Icon=openmausbot",
     "StartupWMClass=com.openmausbot.app",
@@ -500,7 +501,7 @@ const rpmFields = execFileSync(
 for (const expected of [
   "Name: openmausbot",
   "Arch: x86_64",
-  `Version: ${JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).version}`,
+  `Version: ${JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).version.replaceAll("-", "~")}\n`,
 ]) {
   if (!rpmFields.includes(expected)) fail(`RPM metadata is missing ${JSON.stringify(expected)}`);
 }

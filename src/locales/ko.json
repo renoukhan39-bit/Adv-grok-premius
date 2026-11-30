@@ -7654,5 +7654,6 @@
   "sidebar.threads.hide": "{title} 숨기기",
   "sidebar.threads.hideShort": "숨기기",
   "sidebar.threads.running": "+{count}개 실행 중",
-  "sidebar.threads.more": "{count}개 더"
+  "sidebar.threads.more": "{count}개 더",
+  "settings.customThemes.title": "내 테마"
 }

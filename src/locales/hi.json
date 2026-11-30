@@ -3684,5 +3684,6 @@
   "sidebar.threads.hideShort": "छिपाएँ",
   "sidebar.threads.running": "+{count} चल रहे",
   "sidebar.threads.more": "{count} और",
-  "botPanel.library.showAll": "सभी दिखाएँ"
+  "botPanel.library.showAll": "सभी दिखाएँ",
+  "settings.customThemes.title": "आपकी थीम"
 }

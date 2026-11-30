@@ -7,6 +7,7 @@ import type { Coordinator } from "../coordinator.ts";
 import type { Handoffs } from "../delta-context.ts";
 import type { hostedModelPolicy } from "../hosted-models.ts";
 import type { PhoneSecretSubmissionRegistry } from "../phone-secret.ts";
+import { clearProjectKnowledge } from "../project-knowledge.ts";
 import { ownerOrAdmin, type RequestAuth } from "../request-auth.ts";
 import type { RoutineManager } from "../routines.ts";
 import type { SkillReview } from "../skill-review.ts";
@@ -17,6 +18,7 @@ import { titleConversationExcerpt, type ThreadTitleSource } from "../thread-titl
 import type { MessagePage } from "./channels.ts";
 import { bulkDeleteThreadIds, type BulkDeleteRefusal } from "./bulk-delete.ts";
 import { forkMessageId } from "./fork-request.ts";
+import { createProjectKnowledgeRoutes } from "./project-knowledge.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import { madeThread, sawThread } from "../thread-presence.ts";
 import { refusalBody, userError } from "../user-errors.ts";
@@ -91,6 +93,8 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
   const DESKTOP_MANAGED = deps.desktopManaged;
   const HOSTED_WORKSPACE = deps.hostedWorkspace;
   const HOSTED_FULL_ACCESS_REFUSAL = deps.hostedFullAccessRefusal;
+  const knowledge = !CLOUD_HOME && !HOSTED_WORKSPACE
+    ? createProjectKnowledgeRoutes((botId, projectId) => Boolean(store.project(botId, projectId))) : null;
   const deleteRefusal = (auth: RequestAuth, botId: string, threadId: string): { status: 403 | 404 | 409; error: string } | null => {
     if (!store.taskByThread(botId, threadId)) return { status: 404, error: "no such task" };
     const notYours = cloudThreadRefusal(auth, threadId);
@@ -118,9 +122,10 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
     return result;
   };
   return Object.assign(async ({ req, res, url, path, method, auth, json, readBody }: Parameters<RouteHandler>[0]) => {
+    if (knowledge && await knowledge({ req, res, url, path, method, auth, json, readBody }) !== PASS) return;
     let m: RegExpMatchArray | null = null;
 
-    // Folders never own settings, transcripts or working directories; the "project" wire names stay.
+    // Folders group conversations without owning their transcripts, settings or working directories.
     m = path.match(/^\/api\/bots\/([\w-]+)\/projects\/order$/);
     if (m && method === "PATCH") {
       const bot = store.bot(m[1]);
@@ -142,6 +147,10 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
       if (m[2] && !store.project(bot.id, m[2])) return json(res, 404, { error: "no such folder" });
       if (method === "DELETE") {
         const updated = store.deleteProject(bot.id, m[2]!);
+        if (knowledge) {
+          try { clearProjectKnowledge(bot.id, m[2]!); }
+          catch { console.warn("[knowledge] could not remove the deleted folder's index"); }
+        }
         return json(res, 200, { bot: publicBot(updated!) });
       }
       const body = await readBody(req);
@@ -202,6 +211,18 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
       if (body.approvalMode !== undefined && body.approvalMode !== "ask" && body.approvalMode !== "full") {
         return json(res, 400, { error: "new task approvalMode must be ask or full" });
       }
+      let comparisonModel: ModelSelection | undefined;
+      if (body.comparisonModel !== undefined) {
+        if (body.approvalMode !== "ask" || body.select !== false) {
+          return json(res, 400, { error: "Model comparisons require a new background conversation with Ask approval." });
+        }
+        const checked = checkedModelSelection(body.comparisonModel, undefined, true);
+        if (!checked.ok) return json(res, checked.status, refusalBody(checked));
+        if (!supportsApprovalMode(checked.selection, "ask")) {
+          return json(res, 400, { error: "That model does not support Ask approval." });
+        }
+        comparisonModel = checked.selection;
+      }
       if (body.approvalMode === "full") {
         if (auth.kind !== "loopback" || !sharedWorkspaceFullAccessEnabled()) {
           return json(res, 403, { error: "New Full tasks require the operator's dedicated shared-workspace policy" });
@@ -215,8 +236,8 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
         return json(res, 400, { error: "projectId must belong to this bot" });
       }
       // Who opened it decides who may answer its cards on a shared workspace, and on a team who sees it at all.
-      const task = store.createTask(bot.id, typeof body.title === "string" ? body.title : undefined, body.select !== false, body.projectId, undefined, body.approvalMode, undefined, cwd,
-        auth.kind === "session" ? (created) => threadStarters.set(created.threadId, actorKey(auth)) : undefined);
+      const task = store.createTask(bot.id, typeof body.title === "string" ? body.title : undefined, body.select !== false, body.projectId, undefined, body.approvalMode, comparisonModel, cwd,
+        auth.kind === "session" ? (created) => threadStarters.set(created.threadId, actorKey(auth)) : undefined, Boolean(comparisonModel));
       if (!task) return json(res, 500, { error: "couldn't create that task" });
       madeThread(bot.id, task.threadId);
       return json(res, 201, { bot: publicBot(store.bot(bot.id)!), task: wireTask(task, store.bot(bot.id)!.modelSelection) } satisfies TaskResponse);

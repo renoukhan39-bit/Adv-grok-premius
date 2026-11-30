@@ -39,6 +39,7 @@ import { threadsOnOwnModel } from "../../shared/thread-model";
 import { ThreadModelsLine } from "./ThreadModelsLine"; import { SimpleModelTrigger } from "./ModelPickerTrigger";
 import { USAGE_WARN_WIDENS, UsageBars, UsageMenuRows } from "./EngineUsage";
 import { Select } from "./Select";
+import { ModelRecommendation } from "./ModelRecommendation";
 
 const COMPACT_MODEL_COUNT = 5;
 
@@ -660,6 +661,8 @@ export function ModelPicker({
     loading: loadingInstances,
     refreshing: refreshingId,
   }) : null;
+  const recommendation = !bot.busy && bot.yourAccess !== "view" && !query && state.instances.some((instance) => instance.models.options.length > 0)
+    ? <ModelRecommendation key={`${bot.id}:${threadId ?? ""}`} instances={state.instances} selection={selection} onPick={pick} /> : null;
 
   const fullPane = (
     <>
@@ -897,6 +900,7 @@ export function ModelPicker({
           ) : (
             <div className="px-3.5 py-5 text-[13px] leading-[18px] text-ink-secondary">{t("model.noProviders")}</div>
           )}
+          {recommendation && <div className="border-t border-hairline p-1.5">{recommendation}</div>}
           {!remote && (
             <div className="flex h-9 shrink-0 items-center gap-1 border-t-[0.5px] border-ink/10 px-1.5">
               <button type="button" onClick={openEngines}
@@ -947,6 +951,7 @@ export function ModelPicker({
           bot={profile}
           botModel={{ label: modelName(botModelInstance, profile.modelSelection.model, profile.modelSelection.variant), title: botModelName }}
           thinking={thinking}
+          recommendation={recommendation}
           idPrefix={menuId}
           onQuery={setQuery}
           onPick={pick}

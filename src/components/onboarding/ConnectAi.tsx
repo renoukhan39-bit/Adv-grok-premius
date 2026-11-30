@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown, LoaderCircle, RefreshCw, X } from "lucide-react";
 import { EngineSetup } from "@/components/EngineSetup";
 import { engineReady } from "@/components/EngineLibrary";
 import { InstanceProviderMark } from "@/components/ProviderIcons";
 import { ModelgoOption } from "@/components/ModelgoOffer";
+import { Select } from "@/components/Select";
 import { cn } from "@/lib/cn";
 import { useConnectAiPlace, useConnectAiSteps, useDialogOpened } from "@/lib/connect-ai-events";
 import { t } from "@/lib/i18n";
@@ -13,7 +14,7 @@ import { aiChoices, aiWorks, firstAis, organisationSignIn, signInFollows } from 
 import { api, useStore, type InstanceInfo } from "@/state/store";
 import { freeFallback } from "../../../shared/ai-ranking";
 import { OrganisationRow } from "./beats/OrganisationRow";
-import type { WelcomeAiNow } from "./welcome-ai";
+import { aiRuns, type WelcomeAiNow } from "./welcome-ai";
 
 /** A local-model setup and a step finished in Terminal keep their own words; every other sign-in says the same plain line
  * instead of the setup's technical one. */
@@ -44,10 +45,19 @@ function OtherWay({ instance, open, onToggle }: { instance: InstanceInfo; open: 
   );
 }
 
-/** Every way to connect an AI, until one has answered a test message (`tested`, from useWelcomeAi): Claude's, ChatGPT's
- * and OpenCode's own setups first (else the recommended one's), then the organization and every other AI. One that
- * didn't answer says why, with Check again; OpenCode's free model is only a backup until the person picks it
- * (`onChoose`). */
+export function AiTestAction({ tested }: { tested: WelcomeAiNow }) {
+  const disclosure = useId();
+  if (!tested.check) return null;
+  return (
+    <div className="flex flex-col items-start gap-1.5 text-left">
+      <button type="button" aria-describedby={disclosure} onClick={tested.check} className="ui-button ui-button-pill">
+        {t(tested.state === "failed" ? "common.checkAgain" : "onboarding.engines.sendTest", { name: engineDisplayName(tested.instance) })}
+      </button>
+      <p id={disclosure} className="text-[13px] leading-[18px] text-ink-secondary">{t("onboarding.engines.testDisclosure")}</p>
+    </div>
+  );
+}
+
 export function ConnectAi({ hosted = false, tested, onChoose }: { hosted?: boolean; tested: WelcomeAiNow | null; onChoose?: (instanceId: string) => void }) {
   const { state, dispatch } = useStore();
   const organisation = organisationSignIn(window.ogb, { hosted });
@@ -79,12 +89,14 @@ export function ConnectAi({ hosted = false, tested, onChoose }: { hosted?: boole
     };
   }, [refresh]);
 
-  const connected = tested && aiWorks(tested) ? tested.instance : undefined;
+  const connected = tested && tested.state !== "unchecked" && aiWorks({ state: tested.state }) ? tested.instance : undefined;
+  const available = state.instances.filter(aiRuns);
   const backup = state.instances.find((instance) => engineReady(instance) && freeFallback(instance));
   const offered = state.instances.filter((instance) => instance.install && !engineReady(instance));
   const first = firstAis(state.instances, engineReady).map(({ instance }) => instance).filter((instance) => offered.includes(instance));
   const { recommended } = aiChoices(offered);
-  const leading = first.length ? first : recommended ? [recommended] : [];
+  const showSetups = !connected && tested?.state !== "testing" && !(tested?.state === "unchecked" && tested.check);
+  const leading = showSetups ? (first.length ? first : recommended ? [recommended] : []) : [];
   const others = offered.filter((instance) => !leading.includes(instance));
   const modelgoReady = state.instances.some((instance) => instance.driverKind === "modelgo" && engineReady(instance));
   // Hosted: the organization provides the AI and refuses a key of the person's own.
@@ -94,17 +106,27 @@ export function ConnectAi({ hosted = false, tested, onChoose }: { hosted?: boole
 
   return (
     <div className="flex w-full flex-col">
+      {onChoose && tested && !hosted && available.length > 1 && (
+        <label className="mb-3 flex flex-col gap-1.5 text-[13px] text-ink-secondary">
+          {t("onboarding.engines.testTarget")}
+          <Select className="w-full" value={tested.instance.instanceId} disabled={tested.state === "testing"}
+            onChange={(event) => onChoose(event.currentTarget.value)}>
+            {available.map((instance) => <option key={instance.instanceId} value={instance.instanceId}>{engineDisplayName(instance)}</option>)}
+          </Select>
+        </label>
+      )}
       {connected ? (
         <p role="status" data-ai-connected className="animate-rise flex items-center gap-2 text-[14px] text-success">
           <Check size={15} strokeWidth={2.5} aria-hidden="true" />
-          {/* An AI with no way to send a test message keeps the line it always had. */}
-          {t(tested?.state === "passed" ? "onboarding.engines.answered" : "onboarding.engines.connected", { name: engineDisplayName(connected) })}
+          {t(tested?.state === "passed" ? "onboarding.engines.answered" : "onboarding.engines.noTest", { name: engineDisplayName(connected) })}
         </p>
       ) : tested?.state === "testing" ? (
         <p role="status" data-ai-checking className="animate-rise flex items-center gap-2 text-[14px] text-ink-secondary">
           <LoaderCircle size={15} aria-hidden="true" className="shrink-0 animate-spin" />
           {t("onboarding.engines.checkingAnswer", { name: engineDisplayName(tested.instance) })}
         </p>
+      ) : tested?.state === "unchecked" && tested.check ? (
+        <AiTestAction tested={tested} />
       ) : (
         <>
           {tested?.state === "failed" && (
@@ -112,14 +134,7 @@ export function ConnectAi({ hosted = false, tested, onChoose }: { hosted?: boole
               {/* The check's own plain reason (signed out, a used-up limit…) when it gave one. */}
               <p data-ai-reason>{tested.error ?? t("onboarding.engines.noAnswer", { name: engineDisplayName(tested.instance) })}</p>
               {tested.error && <p className="mt-1 text-ink-secondary">{t("onboarding.engines.orAnother")}</p>}
-              <button
-                type="button"
-                onClick={tested.retry}
-                className="-mx-2 mt-1.5 flex items-center gap-1.5 rounded-full px-2 py-1 text-[13px] font-medium text-ink transition-colors hover:bg-ink/[0.06]"
-              >
-                <RefreshCw size={12} aria-hidden="true" />
-                {t("common.checkAgain")}
-              </button>
+              <div className="mt-2"><AiTestAction tested={tested} /></div>
             </div>
           )}
           {!tested && backup && (
@@ -153,7 +168,10 @@ export function ConnectAi({ hosted = false, tested, onChoose }: { hosted?: boole
             />
           )}
           {showModelgo && <ModelgoOption open={open === "modelgo"} onToggle={() => {
-            if (open !== "modelgo") step("chosen", { driverKind: "modelgo" });
+            if (open !== "modelgo") {
+              step("chosen", { driverKind: "modelgo" });
+              if (modelgo) onChoose?.(modelgo.instanceId);
+            }
             setOpen(open === "modelgo" ? null : "modelgo");
           }}>
             {modelgo && <EngineSetup instance={modelgo} {...setupFor(modelgo)} className="mx-4 mb-3.5 border-0 bg-inset" />}
@@ -161,7 +179,10 @@ export function ConnectAi({ hosted = false, tested, onChoose }: { hosted?: boole
           {otherRows.map((instance) => (
             <OtherWay key={instance.instanceId} instance={instance} open={open === instance.instanceId}
               onToggle={() => {
-                if (open !== instance.instanceId) step("chosen", { driverKind: instance.driverKind });
+                if (open !== instance.instanceId) {
+                  step("chosen", { driverKind: instance.driverKind });
+                  onChoose?.(instance.instanceId);
+                }
                 setOpen(open === instance.instanceId ? null : instance.instanceId);
               }} />
           ))}
@@ -172,7 +193,7 @@ export function ConnectAi({ hosted = false, tested, onChoose }: { hosted?: boole
             className="flex w-full items-center gap-1.5 px-4 py-2.5 text-left text-[12px] text-ink-secondary transition-colors hover:bg-ink/[0.04] hover:text-ink focus-visible:outline-offset-[-2px] disabled:opacity-50"
           >
             <RefreshCw size={12} className={checking ? "animate-spin" : ""} />
-            {checking ? t("common.checking") : t("common.checkAgain")}
+            {checking ? t("common.checking") : t("onboarding.engines.refresh")}
           </button>
         </div>
       )}

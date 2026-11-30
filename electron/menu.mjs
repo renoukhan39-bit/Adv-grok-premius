@@ -1,8 +1,15 @@
 // Electron has no role for the macOS Preferences… item, so it is built explicitly.
-import { Menu, app } from "electron";
+import { Menu } from "electron";
 import nativeText from "./native-text.cjs";
+import product from "./product.cjs";
 
 const role = (t, name, key, params) => ({ role: name, label: t(key, params) });
+
+export function configureProductAboutPanel(app) {
+  if (process.platform === "darwin") {
+    app.setAboutPanelOptions({ applicationName: product.PRODUCT_NAME, applicationVersion: app.getVersion() });
+  }
+}
 
 // Electron 43's role labels are English only (lib/browser/api/menu-item-roles.ts), so each role menu is written out
 // with Electron's own items and order, and a label on every item.
@@ -125,17 +132,17 @@ export function buildApplicationMenu({ environments, activeId, onSwitch, onAddFr
   const atLogin = openAtLogin ? [{ id: "open-at-login", label: t("native.menu.openAtLogin"), type: "checkbox", checked: openAtLogin.checked, click: () => openAtLogin.onToggle(!openAtLogin.checked) }] : [];
   const roles = roleMenus(t, isMac);
   const appMenu = {
-    label: app.name,
+    label: product.PRODUCT_NAME,
     submenu: [
-      role(t, "about", "native.role.about", { app: app.name }),
+      role(t, "about", "native.role.about", { app: product.PRODUCT_NAME }),
       { label: t("native.menu.settings"), accelerator: "CmdOrCtrl+,", click: () => onOpenSettings() },
       ...atLogin,
       { type: "separator" },
-      role(t, "hide", "native.role.hide", { app: app.name }),
+      role(t, "hide", "native.role.hide", { app: product.PRODUCT_NAME }),
       role(t, "hideOthers", "native.role.hideOthers"),
       role(t, "unhide", "native.role.unhide"),
       { type: "separator" },
-      role(t, "quit", "native.role.quitApp", { app: app.name }),
+      role(t, "quit", "native.role.quitApp", { app: product.PRODUCT_NAME }),
     ],
   };
   const template = [

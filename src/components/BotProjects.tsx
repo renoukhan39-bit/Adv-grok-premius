@@ -5,6 +5,7 @@ import { useStore, type Bot, type BotProject } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { MENU_SHEET } from "./menu-recipe";
 import { useHeldMenuMotion } from "./MenuMotion";
+import { ProjectKnowledge } from "./ProjectKnowledge";
 import { t } from "@/lib/i18n";
 
 const FOLDER_EMOJI = ["📁", "💼", "🏠", "📬", "💡", "🚀", "🎨", "🧪", "📚", "🌱", "⭐", "🛠️"];
@@ -160,6 +161,7 @@ export function BotProjectDialog({ bot, project, onClose, onCreated }: {
             <button type="submit" disabled={!name.trim() || saving} className="rounded-lg bg-accent px-3 py-2 text-[13px] font-medium text-white disabled:opacity-40">{t(saving ? "folder.saving" : project ? "folder.save" : "folder.create")}</button>
           </div>
         </form>
+        {project && <ProjectKnowledge botId={bot.id} projectId={project.id} onDraft={onClose} />}
         {project && <div className="mt-4 border-t border-hairline/40 pt-3">
           {deleting ? <>
             <p className="text-[12px] leading-relaxed text-ink-secondary">{t("folder.deleteBody")}</p>

@@ -265,8 +265,8 @@ export function githubApi({ token, repository, apiUrl = "https://api.github.com"
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const { GH_TOKEN, GITHUB_REPOSITORY, GITHUB_API_URL, SHA, VERSION } = process.env;
-  if (!GH_TOKEN || !GITHUB_REPOSITORY || !/^[0-9a-f]{40}$/.test(SHA ?? "") || !/^\d+\.\d+\.\d+$/.test(VERSION ?? "")) {
-    console.error("::error::release-ci needs GH_TOKEN, GITHUB_REPOSITORY, a full SHA and an X.Y.Z VERSION");
+  if (!GH_TOKEN || !GITHUB_REPOSITORY || !/^[0-9a-f]{40}$/.test(SHA ?? "") || !/^\d+\.\d+\.\d+(-beta\.\d+)?$/.test(VERSION ?? "")) {
+    console.error("::error::release-ci needs GH_TOKEN, GITHUB_REPOSITORY, a full SHA and an X.Y.Z or X.Y.Z-beta.N VERSION");
     process.exit(1);
   }
   const result = await waitForReleaseCi({

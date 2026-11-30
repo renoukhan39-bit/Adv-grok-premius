@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type SyntheticEvent } from "react";
 import { Crown } from "lucide-react";
 import { BotAvatar, MausAvatar } from "@/components/Avatar";
+import { Select } from "@/components/Select";
 import { usePrefersReducedMotion } from "@/components/mascot-clock";
 import { cn } from "@/lib/cn";
 import { chiefChoices, chiefFor, createChiefPatch, DEFAULT_BOT_NAME, myDefaultBot, setWelcomingBot, stageIntro, useViewerEmail } from "@/lib/default-bot";
+import { engineDisplayName } from "@/lib/engine-name";
 import { t } from "@/lib/i18n";
 import { FLIGHT_MS, landInSidebar } from "@/lib/mausbot-landing";
-import { useStore, type Bot } from "@/state/store";
+import { modelLabel } from "@/lib/model-label";
+import { api, useStore, type Bot, type InstanceInfo } from "@/state/store";
+import { aiRuns } from "./welcome-ai";
 
 /** Clicks, Enter and Space wait this long after the dialog opens, so a double click on Next never presses Create. */
 export const CHIEF_GUARD_MS = 300;
@@ -29,6 +33,21 @@ function canLead(bot: Bot, instances: ReturnType<typeof useStore>["state"]["inst
   return Boolean(bot.chiefOfStaff) || instances.find((instance) => instance.instanceId === bot.modelSelection.instanceId)?.capabilities?.agentsMcp === true;
 }
 
+function chiefModels(instances: readonly InstanceInfo[]) {
+  return instances.filter((instance) => instance.capabilities?.agentsMcp === true && !instance.policy && aiRuns(instance))
+    .flatMap((instance) => {
+      const available = instance.models.options.filter((option) => !option.orgBlocked && !option.needsCliUpdate);
+      const { default: preferred, options } = instance.models;
+      const ids = new Set(available.map((option) => option.id).filter((id) => id.trim()));
+      if (preferred.trim() && !options.some((option) => option.id === preferred)) ids.add(preferred);
+      return [...ids].map((model) => ({
+        key: JSON.stringify([instance.instanceId, model]),
+        label: `${engineDisplayName(instance)} · ${modelLabel(instance, model)}`,
+        selection: { instanceId: instance.instanceId, model },
+      }));
+    });
+}
+
 /** The first run's second screen, over the empty app: MausBot as the person's Chief of Staff (Create), or, where they
  * already have bots, one of those (Choose, then Confirm). It shows only where no other bot is the Chief (chiefStepFits)
  * and asks for a choice, so Escape leaves only the list. Create flies MausBot onto its sidebar tile; the chat comes when
@@ -43,6 +62,9 @@ export function ChiefIntro({ replay, onDone, onLeave }: { replay: boolean; onDon
   const [choosing, setChoosing] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const [modelKey, setModelKey] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [modelError, setModelError] = useState(false);
   const dialog = useRef<HTMLDivElement>(null);
   const avatar = useRef<HTMLSpanElement>(null);
   const armed = useRef(false);
@@ -75,9 +97,27 @@ export function ChiefIntro({ replay, onDone, onLeave }: { replay: boolean; onDon
     setTimeout(() => onDone(botId), after);
   };
 
-  const create = () => {
-    if (leaving || !maus) return;
+  const models = replay ? [] : chiefModels(state.instances);
+  const selectedModel = models.find((model) => model.key === modelKey);
+  const staleModel = modelKey !== "" && !selectedModel;
+  const create = async () => {
+    if (leaving || saving || !maus || staleModel) return;
     const patch = createChiefPatch(maus, chief);
+    if (selectedModel) {
+      setSaving(true);
+      setModelError(false);
+      try {
+        await api(`/api/bots/${encodeURIComponent(maus.id)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ ...patch, modelSelection: selectedModel.selection, requireAvailableModel: true, keepThreadModels: true }),
+          timeoutMs: 10_000,
+        });
+      } catch {
+        setModelError(true);
+        setSaving(false);
+        return;
+      }
+    }
     if (!replay) stageIntro(maus.id);
     landInSidebar({
       from: avatar.current,
@@ -85,7 +125,7 @@ export function ChiefIntro({ replay, onDone, onLeave }: { replay: boolean; onDon
       reduced,
       commit: () => {
         setWelcomingBot(null);
-        dispatch({ type: "updateBot", botId: maus.id, patch });
+        if (!selectedModel) dispatch({ type: "updateBot", botId: maus.id, patch });
       },
     });
     leave(maus.id, reduced ? CHIEF_FADE_MS : FLIGHT_MS);
@@ -180,15 +220,31 @@ export function ChiefIntro({ replay, onDone, onLeave }: { replay: boolean; onDon
               <h2 id="chief-intro-title" className="text-[17px] font-medium leading-6 tracking-[-0.008em] text-ink">{t("onboarding.chief.title")}</h2>
               <p className="text-[14px] leading-5 text-ink-secondary">{t("onboarding.chief.body")}</p>
             </div>
+            {(models.length > 0 || staleModel) && (
+              <label className="flex w-full flex-col items-start gap-1.5 text-[13px] text-ink-secondary">
+                {t("model.section.default")}
+                <Select className="w-full" value={modelKey} disabled={saving || leaving}
+                  onChange={(event) => { setModelKey(event.currentTarget.value); setModelError(false); }}>
+                  <option value="">{t("onboarding.chief.automaticModel")}</option>
+                  {staleModel && <option value={modelKey} disabled>{t("onboarding.chief.modelUnavailable")}</option>}
+                  {models.map((model) => <option key={model.key} value={model.key}>{model.label}</option>)}
+                </Select>
+              </label>
+            )}
+            {(modelError || staleModel) && (
+              <p role="alert" className="text-[13px] text-danger">
+                {t(modelError ? "onboarding.chief.modelSaveFailed" : "onboarding.chief.modelUnavailable")}
+              </p>
+            )}
           </div>
           <div className={cn("p-4", choices.length > 0 && "grid grid-cols-2 gap-2")}>
             {choices.length > 0 && (
-              <button type="button" data-chief-choose="" onClick={() => { setPicked(null); setChoosing(true); }} className={cn(SECONDARY, "min-w-0")}>
+              <button type="button" data-chief-choose="" disabled={saving || leaving} onClick={() => { setPicked(null); setChoosing(true); }} className={cn(SECONDARY, "min-w-0")}>
                 <span className="truncate">{t("onboarding.chief.choose")}</span>
               </button>
             )}
-            <button type="button" data-primary="" data-chief-create="" onClick={create} disabled={!maus} className={cn(PRIMARY, "w-full min-w-0")}>
-              <span className="truncate">{t("onboarding.chief.create")}</span>
+            <button type="button" data-primary="" data-chief-create="" onClick={() => void create()} disabled={!maus || saving || leaving || staleModel} className={cn(PRIMARY, "w-full min-w-0")}>
+              <span className="truncate">{t(saving ? "common.saving" : "onboarding.chief.create")}</span>
             </button>
           </div>
         </>

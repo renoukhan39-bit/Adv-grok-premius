@@ -79,6 +79,28 @@ describe("research with the person's own treg key", () => {
     expect(calls[3]!.headers.get("idempotency-key")).not.toBe(calls[1]!.headers.get("idempotency-key"));
   });
 
+  it("stops before a paid request when the turn is revoked while reading the catalog", async () => {
+    const controller = new AbortController();
+    const fetcher = vi.fn<typeof fetch>(async () => {
+      controller.abort();
+      return Response.json({ endpoint: PEOPLE });
+    });
+    const client = createResearchClient(OWN, { fetcher, signal: controller.signal });
+    await expect(client.call({ id: PEOPLE.id })).rejects.toMatchObject({ message: "Research was cancelled." });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await expect(client.search({ job: "sources", limit: 5 })).rejects.toMatchObject({ message: "Research was cancelled." });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("shares one deadline across the catalog, paid request, and retry window", async () => {
+    const { fetcher } = fakeFetch({ body: { endpoint: PEOPLE } }, new Error("socket hang up"));
+    const mocked = vi.mocked(fetcher);
+    const client = createResearchClient(OWN, { fetcher, timeoutMs: 100, retryDelayMs: 1_000 });
+    await expect(client.call({ id: PEOPLE.id })).rejects.toMatchObject({ message: "Research reached its time limit." });
+    expect(mocked).toHaveBeenCalledTimes(2);
+    expect(mocked.mock.calls[0]?.[1]?.signal).toBe(mocked.mock.calls[1]?.[1]?.signal);
+  });
+
   it("passes treg's own refusals on: an empty balance with its top-up link, a rate limit, an unknown endpoint", async () => {
     const balance = fakeFetch({ body: { endpoint: PEOPLE } }, { status: 402, body: { balance_micro: 0, estimated_cost_micro: 2000, topup_url: "https://treg.to/billing" } });
     expect((await failure(createResearchClient(OWN, balance).call({ id: "apollo.people.search" }))).message)

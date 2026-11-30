@@ -387,7 +387,7 @@ describe("OpenAICompatDriver", () => {
       if (url.endsWith("/api/v1/models")) {
         return Response.json({
           models: [
-            { type: "llm", key: "google/gemma-4-26b-a4b" },
+            { type: "llm", key: "google/gemma-4-26b-a4b", max_context_length: 65536, loaded_instances: [{ config: { context_length: 8192 } }] },
             { type: "embedding", key: "acme/vector-model" },
             { type: "decision", key: "acme/router" },
           ],
@@ -406,11 +406,37 @@ describe("OpenAICompatDriver", () => {
     });
     await inst.refreshModels?.();
     expect(inst.models.options.map((option) => option.id)).toEqual(["google/gemma-4-26b-a4b"]);
+    expect(inst.models.options[0]?.contextWindow).toBe(8192);
     expect(fetchMock.mock.calls.some((call) => {
       const url = String(call[0]);
       return url.endsWith("/v1/models") && !url.includes("/api/v1/");
     })).toBe(false);
     await inst.dispose();
+  });
+
+  it("treats an empty native chat catalog as authoritative and ignores the workspace's generic model", async () => {
+    let catalog = [{ type: "llm", key: "local/chat" }];
+    const fetchMock = vi.fn(async (_input: string | URL | Request) => Response.json({ models: catalog }));
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubEnv("OPENAI_COMPAT_MODEL", "cloud/model");
+    try {
+      const instance = await OpenAICompatDriver.create({
+        instanceId: "lm-studio", displayName: "LM Studio", enabled: true, environment: {},
+        config: OpenAICompatDriver.decodeConfig({ url: "http://127.0.0.1:1234/v1", key: "lm-studio", catalog: "lmstudio" }),
+      });
+      try {
+        await instance.refreshModels?.();
+        expect(instance.models.default).toBe("local/chat");
+        catalog = [{ type: "embedding", key: "local/vector" }];
+        await instance.refreshModels?.();
+        expect(instance.models).toEqual({ default: "", options: [] });
+        expect(new Set(fetchMock.mock.calls.map(([url]) => String(url)))).toEqual(new Set(["http://127.0.0.1:1234/api/v1/models"]));
+      } finally {
+        await instance.dispose();
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("keeps a configured LM Studio model when the native catalog omits it", async () => {

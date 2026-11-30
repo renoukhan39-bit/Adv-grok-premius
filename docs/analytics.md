@@ -1,8 +1,7 @@
 # Usage analytics
 
-MausBot can send anonymous product analytics to PostHog (US cloud, `us.i.posthog.com`), so its maintainers can see
-which features people set up and use. This page lists every event and every property the app can send. Nothing else is
-sent.
+Adv-grok-premius usage analytics are off by default. If you opt in, the app sends the product events listed on this
+page to OpenMausBot's existing PostHog project in the US (`us.i.posthog.com`).
 
 ## What it is
 
@@ -10,27 +9,24 @@ sent.
   sent.
 - Autocapture, pageviews, surveys and feature flags are off. Events come only from the calls listed on this page, and
   switching analytics back on sends no event of its own.
-- Every event carries `app_version` (for example `0.1.112`), `surface`: `local` for the desktop app's own window,
-  `server` for a page a server serves (MausBot Cloud, a self-hosted server, or the app in a browser), and `platform`:
-  `desktop` for a page the desktop app shows, `browser` for a page a browser shows.
+- Every event carries the app's build version in `app_version`, such as `1.0.0-beta.1`. Page events use
+  `surface` to distinguish `local` desktop windows from `server` pages, and `platform` to distinguish
+  `desktop` windows from `browser` tabs.
 - PostHog adds its standard device facts to every event: operating system, browser and its version, device type,
   screen and window size, language and time zone. Like any server, PostHog sees the IP address a request comes from.
 - Events are tied to a random id that PostHog keeps in the page's storage. Nothing ties them to you: the app never sends
   your email or your name with them.
 
-## Turning it off
+## Choosing whether to share
 
-**Settings → General → Usage analytics.** When it is off, nothing loads and nothing is sent: no events, no daily
-snapshot, none of the snapshot's requests, and none of the desktop app's launch events.
+Open **Settings → General → Usage analytics** to change your choice. With the switch off, the analytics client
+stays unloaded on startup. The app skips usage events, the daily snapshot and its requests, and desktop launch events.
+An explicit choice from a previous version is preserved. An upgrade with no saved choice defaults to off.
 
-The desktop app keeps the switch for this computer's page itself, so it holds whichever port the app serves that page on
-(it moves to another when its usual one is taken). It is read before anything loads, and before any email is tied to
-your events. A switch turned off only in the page's storage, before the app kept it, does not hold on another port until
-the app serves its page on that port again, which moves it to the app; while the app has kept no choice yet, its page on
-a port other than its first ties no email to your events. Each server page (your MausBot Cloud, a self-hosted server,
-each browser you use) keeps its own switch in that page's storage. With the switch off in the desktop app, a server page
-that the app's window shows, My Cloud's included, starts with it off too once that server runs this version; turning it
-on there lasts until that page reloads. In a browser, switch it off on each server's page.
+The desktop app reads your saved choice before loading its local page and uses the same choice across ports. If the
+desktop has no saved choice, the local page copies an explicit choice from its own storage to the desktop. Each
+server page keeps its own choice. A saved desktop opt-out also makes server pages in the desktop window start with
+analytics off. A choice made on one of those server pages then applies until it reloads.
 
 ## Never sent
 
@@ -181,13 +177,10 @@ it is used (OpenCode, OpenAI images, an added OpenAI-compatible server, an xAI k
 
 ## The desktop app's launch
 
-The desktop app itself (not its page) sends one `desktop_launch` event for each stage a launch reaches, so launches
-that never get as far as a page are counted too. Its first stage on a computer that never ran the app is the install
-count.
+With analytics enabled, the desktop app can send one `desktop_launch` event for each stage a launch reaches,
+including launches that fail before loading the app page.
 
-- It follows the same switch. With the switch off, it sends nothing. While no choice has been made, it sends on the
-  computer's first launch, and on a later launch only when the launch before ran a version whose page keeps a switch
-  turned off in the page's own storage (0.1.113 or later), so that switch holds here too.
+- Each stage requires a saved opt-in in the desktop preference. Stages skipped before opt-in remain unsent.
 - Each launch makes a random id that is kept nowhere and used for nothing else: it ties one launch's stages together,
   never two launches, never a page's events, never you. PostHog keeps no person for it.
 - Only the packaged app sends, never a development build.

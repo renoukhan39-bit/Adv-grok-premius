@@ -5,6 +5,7 @@ type Rgb = readonly [number, number, number];
 
 const WHITE: Rgb = [255, 255, 255];
 const BLACK: Rgb = [0, 0, 0];
+const DARK_INK: Rgb = [17, 17, 17];
 
 export function parseHex(hex: string): Rgb {
   const digits = hex.trim().replace(/^#/, "");
@@ -42,7 +43,10 @@ function legible(color: Rgb, on: Rgb, ratio: number): Rgb {
   return next;
 }
 
-const inkOn = (surface: Rgb): Rgb => (contrast(WHITE, surface) >= contrast(BLACK, surface) ? WHITE : [17, 17, 17]);
+function inkOn(surface: Rgb): Rgb {
+  if (contrast(WHITE, surface) >= contrast(BLACK, surface)) return WHITE;
+  return contrast(DARK_INK, surface) >= 4.5 ? DARK_INK : BLACK;
+}
 
 /** The surfaces, lines and text a base background implies, in the app's colour roles. */
 export function canvasPalette(canvas: string, mode: Mode): Partial<Record<ThemeColorRole, string>> {
@@ -78,15 +82,26 @@ export function canvasPalette(canvas: string, mode: Mode): Partial<Record<ThemeC
   };
 }
 
-/** The accent's fill, edge, text and focus ring, readable on `ground`. */
-export function accentPalette(accent: string, mode: Mode, ground: string): Partial<Record<ThemeColorRole, string>> {
-  const fill = parseHex(accent);
-  const text = legible(fill, parseHex(ground), 4.5);
+function accentTone(accent: Rgb, surfaces: readonly Rgb[], toward: Rgb, ratio: number): Rgb {
+  for (let step = 0; step <= 100; step++) {
+    const candidate = parseHex(toHex(mix(accent, toward, step / 100)));
+    if (surfaces.every((surface) => contrast(candidate, surface) >= ratio)) return candidate;
+  }
+  return legible(accent, surfaces[0]!, ratio);
+}
+
+/** The accent's fill, edge, text and focus ring. Custom themes can override these derived roles explicitly. */
+export function accentPalette(accent: string, mode: Mode, ground: string, supportingSurfaces: readonly string[] = []): Partial<Record<ThemeColorRole, string>> {
+  const seed = parseHex(accent);
+  const surfaces = [ground, ...supportingSurfaces].map(parseHex);
+  const toward = mode === "dark" ? WHITE : BLACK;
+  const fill = accentTone(seed, surfaces.slice(0, 1), toward, 3);
+  const text = accentTone(seed, surfaces, toward, 4.5);
   return {
     accent: toHex(fill),
     "accent-ink": toHex(inkOn(fill)),
     "accent-border": toHex(mode === "dark" ? mix(fill, WHITE, 0.2) : mix(fill, BLACK, 0.1)),
     "accent-text": toHex(text),
-    focus: toHex(text),
+    focus: toHex(accentTone(seed, surfaces, toward, 3)),
   };
 }

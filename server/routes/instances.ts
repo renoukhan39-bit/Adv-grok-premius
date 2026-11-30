@@ -3,6 +3,8 @@ import { codexEndpointSchema, codexEndpointUpdateSchema, newCodexEndpoint, updat
 import { userError, userErrorFields } from "../user-errors.ts";
 import { modelManifest } from "../model-manifest/manifest.ts";
 import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { LM_STUDIO_PLACEHOLDER_KEY, lmStudioBaseUrl, type LmStudioCheck } from "../../shared/local-model.ts";
 import { providerIconError } from "../../shared/provider-icon.ts";
 import {
   assertSeparateClaudeAccount,
@@ -29,6 +31,7 @@ import {
 import { updateClaudeCli } from "../claude-update.ts";
 import { persistableInstanceConfigs, saveConfig, withInstanceCli, type AppConfig } from "../config.ts";
 import { addEndpoint, addEndpointSchema, changeEndpointAddress, endpointBaseUrl, endpointModelsReadable, isAddedEndpoint, localServerAlreadyAdded, withEndpointUrls } from "../openai-compat-endpoints.ts";
+import { discoverLmStudio } from "../drivers/lm-studio.ts";
 import { findOllama, probeOllama } from "../drivers/ollama.ts";
 import type { InstanceConfigMap, ModelSelection, ProviderInstance } from "../contracts.ts";
 import { removeAntigravityProfile } from "../drivers/antigravity-acp.ts";
@@ -45,6 +48,11 @@ import type { SessionRegistry } from "../sessions.ts";
 import type { Store } from "../store.ts";
 import type { BusyFlag, ConfigStatus } from "./config.ts";
 import { PASS, type RouteHandler } from "./table.ts";
+
+const lmStudioCheckSchema = z.object({
+  port: z.string().max(5),
+  token: z.string().trim().max(4096).optional(),
+}).strict();
 
 export interface InstanceRouteDeps {
   store: Pick<Store, "bots" | "tasks">;
@@ -130,6 +138,21 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
       const address = asked ? endpointBaseUrl(asked) : null;
       if (asked && !address) return json(res, 400, { error: "Enter an http or https address, such as http://127.0.0.1:11434." });
       return json(res, 200, { status: address ? await probeOllama(address) : await findOllama() });
+    }
+    if (method === "POST" && path === "/api/instances/lmstudio/check") {
+      if (hostedModels || !ownerOrAdmin(auth)) return json(res, 403, { error: "Only the owner of this server can check LM Studio." });
+      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+        return json(res, 415, { error: "content-type must be application/json" });
+      }
+      const parsed = lmStudioCheckSchema.safeParse(await readBody(req, 8192));
+      const base = parsed.success ? lmStudioBaseUrl(parsed.data.port) : null;
+      if (!parsed.success || !base || /^https?:\/\//i.test(parsed.data.token ?? "")) {
+        return json(res, 400, { error: "Check the LM Studio port and optional API token." });
+      }
+      res.setHeader("cache-control", "no-store");
+      const found = await discoverLmStudio(base, parsed.data.token || LM_STUDIO_PLACEHOLDER_KEY);
+      const result: LmStudioCheck = found.state === "connected" ? { state: found.state, modelCount: found.models.length } : { state: found.state };
+      return json(res, 200, result);
     }
     // How many engines could start a bot now, never which: the check an update makes that the new version still can
     // (deploy/update.sh), which a shared server lets a local caller without a session make (SERVICE_ALLOW).

@@ -5924,5 +5924,6 @@
   "sidebar.threads.hideShort": "Ẩn",
   "sidebar.threads.running": "+{count} đang chạy",
   "sidebar.threads.more": "thêm {count}",
-  "botPanel.library.showAll": "Hiển thị tất cả"
+  "botPanel.library.showAll": "Hiển thị tất cả",
+  "settings.customThemes.title": "Giao diện của bạn"
 }

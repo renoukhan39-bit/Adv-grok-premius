@@ -33,6 +33,7 @@ const sent = (event: string) => ph.captured.filter((entry) => entry.event === ev
 
 beforeEach(async () => {
   store.clear();
+  store.set("omb-analytics-opt-out", "0");
   ph.captured = [];
   const { initAnalytics } = await import("./analytics");
   await initAnalytics();

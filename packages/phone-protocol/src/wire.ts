@@ -159,7 +159,7 @@ export interface WireTask extends InboxTask, HandoffStatusField {
   modelSelection?: ModelSelection;
   /** true: the thread runs on its bot's model and moves with it; false: a
    * person picked this thread's model. Derived at projection, never stored. */
-  followsBotModel?: boolean;
+  followsBotModel?: boolean; modelLocked?: true;
   approvalMode?: ApprovalMode;
   autoApprove?: boolean;
   alwaysAllow?: string[];

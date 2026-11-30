@@ -26,7 +26,7 @@ describe("brand.json", () => {
     const file = join(tmpdir(), "omb-brand-missing", "brand.json");
     expect(loadBrand({ file, isEntitled: licensed })).toEqual({ brand: DEFAULT_BRAND, source: "default", file });
     expect(describeBrand(loadBrand({ file, isEntitled: licensed }))).toBe("brand: default");
-    expect(productName(loadBrand({ file, isEntitled: licensed }))).toBe("MausBot");
+    expect(productName(loadBrand({ file, isEntitled: licensed }))).toBe("Adv-grok-premius");
   });
 
   it("applies a valid file on a licensed server", () => {
@@ -50,6 +50,7 @@ describe("brand.json", () => {
     const file = brandFile(JSON.stringify({ name: "Acme" }));
     const status = loadBrand({ file, isEntitled: unlicensed });
     expect(status.brand).toEqual(DEFAULT_BRAND);
+    expect(productName(status)).toBe("Adv-grok-premius");
     expect(status.source).toBe("default");
     expect(status.notice).toContain("not licensed for whitelabel");
   });

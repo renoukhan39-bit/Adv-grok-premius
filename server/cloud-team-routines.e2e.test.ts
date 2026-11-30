@@ -219,8 +219,15 @@ it("a member's routine for the shared chat lands where everyone reads it, run by
   expect(mine.body.routine.resultsThreadId).toBe(bobThread);
   const ran = await runToEnd(bob, justMe);
   expect((await team.as(bob, "GET", `/api/threads/${ran.threadId}/messages`)).status).toBe(200);
+  const history = `/api/routines?automation=${justMe}`;
+  const ownHistory = await team.as(bob, "GET", history);
+  expect(ownHistory.status).toBe(200);
+  expect(ownHistory.body.runs.map((run: Run) => run.id)).toEqual([ran.id]);
+  expect(ownHistory.body.next).toBeNull();
+  expect((await team.as(bob, "GET", `${history}&before=wrong&beforeId=${ran.id}`)).status).toBe(400);
   for (const token of [ben, admin, owner]) {
     expect((await routinesOf(token)).routines.map((routine) => routine.id)).not.toContain(justMe);
+    expect((await team.as(token, "GET", history)).body).toEqual({ runs: [], next: null });
     expect((await team.as(token, "GET", `/api/threads/${ran.threadId}/messages`)).status).toBe(404);
   }
   // A teammate's own MausBot takes no routine from anyone else, and one Bob sets up for his is his alone.

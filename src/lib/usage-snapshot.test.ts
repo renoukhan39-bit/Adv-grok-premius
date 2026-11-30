@@ -39,6 +39,7 @@ const memoryStorage = {
 
 beforeEach(() => {
   storage.clear();
+  storage.set("omb-analytics-opt-out", "0");
   ph.captured = [];
   vi.stubGlobal("localStorage", memoryStorage);
 });
@@ -239,7 +240,13 @@ describe("the daily usage snapshot", () => {
 
   it("sends once per page load when storage throws, through the page's own memory", async () => {
     const { snapshot } = await freshModules();
-    vi.stubGlobal("localStorage", { getItem: () => { throw new Error("denied"); }, setItem: () => { throw new Error("denied"); } });
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => {
+        if (key === "omb-analytics-opt-out") return "0";
+        throw new Error("denied");
+      },
+      setItem: () => { throw new Error("denied"); },
+    });
     expect(await snapshot.sendDailySnapshot(hostileState(), hostileSources(), DAY)).toBe(true);
     expect(await snapshot.sendDailySnapshot(hostileState(), hostileSources(), DAY + 1_000)).toBe(false);
     expect(await snapshot.sendDailySnapshot(hostileState(), hostileSources(), NEXT_DAY)).toBe(true);
@@ -329,8 +336,9 @@ describe("the daily usage snapshot", () => {
 });
 
 describe("an opted-out install", () => {
-  it("captures nothing and asks no server, bridge or provider anything", async () => {
-    storage.set("omb-analytics-opt-out", "1");
+  it.each([null, "1"])("captures nothing and asks no server, bridge or provider anything when the choice is %s", async (choice) => {
+    if (choice === null) storage.delete("omb-analytics-opt-out");
+    else storage.set("omb-analytics-opt-out", choice);
     const { snapshot } = await freshModules();
     const sources = hostileSources();
     const spies = [vi.spyOn(sources, "request"), vi.spyOn(sources, "connectedApps"), vi.spyOn(sources.companion!, "state"), vi.spyOn(sources.cloudAccount!, "state"), vi.spyOn(sources.cloudPlan!, "state")];

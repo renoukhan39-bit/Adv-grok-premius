@@ -99,6 +99,42 @@ describe("+ New", () => {
 });
 
 describe("the automation panel", () => {
+  it("loads older runs on demand, keeps the live rows, and retries through the same history scope", async () => {
+    const rows = Array.from({ length: 8 }, (_, index) => ({ id: `run-${index}`, routineId: webhook.id, botId: botA.id, status: "completed", scheduledFor: now - index * 60_000, output: `Result ${index}`, threadId: `thread-${index}` }));
+    const [automation] = automationsFrom({ routines: [], webhooks: [webhook] as never, runs: rows.slice(0, 5) as never });
+    fixture.api.mockRejectedValueOnce(new Error("disconnected"));
+    const container = mount(createElement(AutomationPanel, { automation: automation!, sentence: "s", onClose: vi.fn(), onEdit: vi.fn(), onDeleted: vi.fn() }));
+    expect(fixture.api).not.toHaveBeenCalled();
+    expect(container.querySelectorAll("[data-run-id]")).toHaveLength(5);
+
+    flushSync(() => button(container, "Show run history").click());
+    await vi.waitFor(() => expect(container.querySelector('[role="alert"]')?.textContent).toContain("Could not load run history"));
+    expect(container.querySelectorAll("[data-run-id]")).toHaveLength(5);
+    expect(fixture.api).toHaveBeenLastCalledWith("/api/routines?automation=hook-1", expect.objectContaining({ signal: expect.any(AbortSignal) }));
+
+    fixture.api.mockResolvedValueOnce({ runs: rows.slice(0, 7), next: { at: rows[6]!.scheduledFor, id: "run-6" } });
+    flushSync(() => button(container, "Show run history").click());
+    await vi.waitFor(() => expect(container.querySelectorAll("[data-run-id]")).toHaveLength(7));
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+
+    fixture.api.mockResolvedValueOnce({ runs: [rows[7]], next: null });
+    flushSync(() => button(container, "Show older runs").click());
+    await vi.waitFor(() => expect(container.querySelectorAll("[data-run-id]")).toHaveLength(8));
+    expect(fixture.api).toHaveBeenLastCalledWith(`/api/routines?automation=hook-1&before=${rows[6]!.scheduledFor}&beforeId=run-6`, expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    expect(button(container, "No older runs").getAttribute("aria-disabled")).toBe("true");
+    expect(container.textContent).toContain("Result 7");
+  });
+
+  it("does not display runs from a server without scoped history", async () => {
+    const rows = Array.from({ length: 5 }, (_, index) => ({ id: `run-${index}`, routineId: webhook.id, botId: botA.id, status: "completed", scheduledFor: now - index * 60_000, output: `Result ${index}` }));
+    const [automation] = automationsFrom({ routines: [], webhooks: [webhook] as never, runs: rows as never });
+    fixture.api.mockResolvedValueOnce({ runs: [...rows, { ...rows[0], routineId: "other", id: "other", output: "Unrelated run" }] });
+    const container = mount(createElement(AutomationPanel, { automation: automation!, sentence: "s", onClose: vi.fn(), onEdit: vi.fn(), onDeleted: vi.fn() }));
+    flushSync(() => button(container, "Show run history").click());
+    await vi.waitFor(() => expect(container.querySelector('[role="alert"]')).not.toBeNull());
+    expect(container.textContent).not.toContain("Unrelated run");
+  });
+
   it("explains an unread failure older than the recent runs and keeps it visible after marking it seen", () => {
     const runs = Array.from({ length: 6 }, (_, index) => ({ id: `success-${index}`, routineId: webhook.id, botId: botA.id, status: "completed", createdAt: now - index * 1_000, scheduledFor: now - index * 1_000, output: "Nothing new." }));
     const failure = { id: "old-failure", routineId: webhook.id, botId: botA.id, status: "failed", createdAt: now - 60_000, scheduledFor: now - 60_000, error: "Provider disconnected." };
@@ -386,7 +422,7 @@ describe("on a Cloud", () => {
   it("never asks the person to keep the app open for another app's automation", () => {
     const [automation] = automationsFrom({ routines: [], webhooks: [webhook] as never, runs: [] });
     const props = { automation: automation!, sentence: "s", onClose: vi.fn(), onEdit: vi.fn(), onDeleted: vi.fn() };
-    expect(mount(createElement(AutomationPanel, props)).textContent).toContain("Keep MausBot open so it can receive.");
+    expect(mount(createElement(AutomationPanel, props)).textContent).toContain("Keep Adv-grok-premius open so it can receive.");
     root!.unmount();
     fixture.state.config = { cloudHome: true };
     expect(mount(createElement(AutomationPanel, props)).textContent).not.toContain("Keep MausBot open");

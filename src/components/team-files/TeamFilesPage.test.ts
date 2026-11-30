@@ -96,6 +96,41 @@ describe("the Team files page", () => {
     expect(calls.at(-1)?.path).toBe("/api/team-files?path=");
   });
 
+  it("reads HTML and patches as bounded source using the existing download endpoint", async () => {
+    const source = "<script>throw new Error('preview executed')</script><img src=\"https://example.test/pixel\">";
+    const patch = "diff --git a/readme.md b/readme.md\n+hello";
+    fixture.api.mockResolvedValue({
+      ...listings[""],
+      entries: ["page.html", "update.patch"].map((name) => ({
+        name, path: name, kind: "file", size: 96, modifiedAt: NOW, canDelete: false, mine: false,
+      })),
+    });
+    const fetcher = vi.fn(async (url: string) => new Response(url.includes("page.html") ? source : patch));
+    vi.stubGlobal("fetch", fetcher);
+    await render();
+    await act(async () => button("Open page.html").click());
+    const preview = host.querySelector("[data-team-file-preview]")!;
+    expect(preview.querySelector("pre")?.textContent).toBe(source);
+    expect(preview.querySelector("script, img, iframe")).toBeNull();
+    expect(fetcher.mock.calls).toEqual([["/api/team-files/file?path=page.html&download=1", expect.objectContaining({ signal: expect.any(AbortSignal) })]]);
+    await act(async () => button("Open update.patch").click());
+    expect(host.querySelector("[data-team-file-preview] pre")?.textContent).toBe(patch);
+  });
+
+  it("keeps a late source response from reopening a closed preview", async () => {
+    fixture.api.mockResolvedValue({
+      ...listings[""],
+      entries: [{ name: "index.ts", path: "index.ts", kind: "file", size: 96, modifiedAt: NOW, canDelete: false, mine: false }],
+    });
+    let respond!: (response: Response) => void;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { respond = resolve; })));
+    await render();
+    await act(async () => button("Open index.ts").click());
+    await act(async () => button("Close preview").click());
+    await act(async () => respond(new Response("export const answer = 42;")));
+    expect(host.querySelector("section[aria-label='index.ts']")).toBeNull();
+  });
+
   it("uploads what is dropped into the open folder, and says why one was refused", async () => {
     await render();
     const file = new File(["hello"], "notes.txt");

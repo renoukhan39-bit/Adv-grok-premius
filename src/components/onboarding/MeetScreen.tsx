@@ -11,7 +11,7 @@ import { activeLocale, t } from "@/lib/i18n";
 import { aiChoices, aiWorks, firstAis, type FirstAiKind } from "@/lib/onboarding";
 import { useStore, type InstanceInfo } from "@/state/store";
 import { freeFallback } from "../../../shared/ai-ranking";
-import { ConnectAiDialog } from "./ConnectAi";
+import { AiTestAction, ConnectAiDialog } from "./ConnectAi";
 import { PILL, SignInPill, useSignInPill } from "./SignInPill";
 import { aiRuns, useWelcomeAi } from "./welcome-ai";
 
@@ -56,16 +56,15 @@ function DemoComposer({ reduced, onTyping }: { reduced: boolean; onTyping: (typi
 }
 
 /** The first run's first screen: the app's name, its mascot and a composer typing one sentence, then one pill. With
- * no AI working yet the pills are the sign-ins (Claude, ChatGPT and OpenCode), and Next comes once the AI has answered
- * its test message. */
+ * no AI working yet the pills are the sign-ins (Claude, ChatGPT and OpenCode). */
 export function MeetScreen({ hosted, onNext }: { hosted: boolean; onNext: () => void }) {
   const { state } = useStore();
   const reduced = usePrefersReducedMotion();
   const maus = myDefaultBot(state.bots, useViewerEmail());
-  // An AI counts once it answered a test message (or cannot be sent one); OpenCode's free model only once picked here.
   const [chosen, setChosen] = useState<string | null>(null);
   const tested = useWelcomeAi(state.instances, !hosted, chosen, "meet");
-  const ready = aiWorks(tested);
+  const confirmed = tested && tested.state !== "unchecked" && aiWorks({ state: tested.state });
+  const ready = confirmed || tested?.state === "unchecked" || tested?.state === "testing";
   const known = state.instances.length > 0;
   const [asking, setAsking] = useState(false);
   const step = useConnectAiSteps("meet");
@@ -119,10 +118,11 @@ export function MeetScreen({ hosted, onNext }: { hosted: boolean; onNext: () => 
         </p>
       )}
       <div className={cn("absolute left-1/2 flex w-[320px] max-w-[calc(100%-32px)] -translate-x-1/2 flex-col items-center",
-        signingIn ? "top-[min(calc(50%+200px),calc(100%-180px))]" : "top-[calc(50%+200px)]")}>
-        {asking && ready && tested && (
-          <p role="status" data-ai-connected="" className="absolute -top-8 flex items-center gap-1.5 whitespace-nowrap text-[13px] leading-[18px] text-success">
-            <Check size={14} strokeWidth={2.5} aria-hidden="true" />{t("onboarding.meet.connected", { name: tested.instance.displayName })}
+        signingIn || (!hosted && tested) ? "top-[min(calc(50%+200px),calc(100%-180px))]" : "top-[calc(50%+200px)]")}>
+        {!hosted && confirmed && tested && (
+          <p role="status" data-ai-connected="" className="mb-2 flex items-center gap-1.5 text-[13px] leading-[18px] text-ink-secondary">
+            {tested.state === "passed" && <Check size={14} strokeWidth={2.5} aria-hidden="true" className="shrink-0 text-success" />}
+            {t(tested.state === "passed" ? "onboarding.meet.connected" : "onboarding.engines.noTest", { name: tested.instance.displayName })}
           </p>
         )}
         {signingIn ? (
@@ -136,9 +136,22 @@ export function MeetScreen({ hosted, onNext }: { hosted: boolean; onNext: () => 
             ))}
           </div>
         ) : (
-          <button type="button" data-primary="" onClick={onNext} className={cn(PILL, asking && "animate-fade-in [animation-duration:150ms]")}>
-            {t("onboarding.meet.next")}
-          </button>
+          <div className="flex w-full flex-col items-center gap-3">
+            <button type="button" data-primary="" onClick={onNext} className={cn(PILL, asking && "animate-fade-in [animation-duration:150ms]")}>
+              {t("onboarding.meet.next")}
+            </button>
+            {!hosted && tested?.state === "unchecked" && <AiTestAction tested={tested} />}
+            {!hosted && tested?.state === "testing" && (
+              <p role="status" data-welcome-testing="" className="text-[13px] text-ink-secondary">
+                {t("onboarding.engines.checkingAnswer", { name: tested.instance.displayName })}
+              </p>
+            )}
+            {!hosted && state.instances.filter(aiRuns).length > 1 && (
+              <button type="button" onClick={() => setDialog(true)} className="rounded text-[13px] text-ink-secondary hover:text-ink">
+                {t("onboarding.meet.otherWays")}
+              </button>
+            )}
+          </div>
         )}
         {signingIn && (
           <p className="mt-3 text-[13px] leading-[18px] text-ink-secondary">

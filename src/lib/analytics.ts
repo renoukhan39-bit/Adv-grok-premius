@@ -18,15 +18,20 @@ let pending: Array<(ph: PostHog) => void> = [];
 // Outranks storage, so a rejected write cannot lose an opt-out.
 let choice: boolean | undefined;
 
+function storedChoice(): boolean | null {
+  try {
+    const saved = localStorage.getItem(OPT_OUT_KEY);
+    if (saved === "0") return true;
+    if (saved === "1") return false;
+  } catch {}
+  return null;
+}
+
 export function analyticsEnabled(): boolean {
   if (choice !== undefined) return choice;
   const desktop = desktopSwitch()?.enabled();
   if (typeof desktop === "boolean") return desktop;
-  try {
-    return localStorage.getItem(OPT_OUT_KEY) !== "1";
-  } catch {
-    return true;
-  }
+  return storedChoice() === true;
 }
 
 export type OptAction = "init" | "opt-in" | "opt-out" | "none";
@@ -58,19 +63,15 @@ export function setAnalyticsEnabled(enabled: boolean) {
   }
 }
 
-function keepStoredOptOut() {
+function keepStoredChoice() {
   const desktop = desktopSwitch();
   if (!desktop?.set || desktop.enabled() !== null) return;
-  try {
-    if (localStorage.getItem(OPT_OUT_KEY) !== "1") return;
-  } catch {
-    return;
-  }
-  void desktop.set(false).catch(() => {});
+  const saved = storedChoice();
+  if (saved !== null) void desktop.set(saved).catch(() => {});
 }
 
 export function initAnalytics(): Promise<void> {
-  keepStoredOptOut();
+  keepStoredChoice();
   if (client || !analyticsEnabled()) return Promise.resolve();
   loading ??= import("posthog-js")
     .then(({ default: posthog }) => start(posthog))

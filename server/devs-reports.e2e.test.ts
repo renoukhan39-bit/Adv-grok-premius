@@ -2,7 +2,7 @@
 // message that tags @devs sends exactly one report, with the bot's report_bug summary or, when the bot never calls it,
 // with the server's own facts; secrets are masked, the conversation itself never goes, and the person sees the line.
 // Then the loop closes: the server asks the team about its reports (every 1.5 s here), the person's message shows each
-// one's status, and once the team says it is fixed in the version this server runs, one line says so, once.
+// one's status, and once the team identifies a stable release this server already includes, one line says so.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -21,7 +21,7 @@ type Row = { id: string; role: string; kind: string; text?: string; tool?: { nam
 /** What the fake team says about every report it is asked about, and every question it got. */
 const team = { status: "received", fixedIn: null as string | null, notify: true };
 const questions: Array<{ body: { installId: string; ids: string[] }; signed: boolean }> = [];
-const VERSION = (JSON.parse(readFileSync(join(import.meta.dirname, "..", "package.json"), "utf8")) as { version: string }).version;
+const FIXED_IN = "0.1.177";
 
 let endpoint: Server;
 const received: Report[] = [];
@@ -150,7 +150,7 @@ it("still sends the report, with the server's facts, when the bot never calls re
   expect(received).toHaveLength(2);
 }, hostTimeout(120_000));
 
-it("shows each report's status on the message that sent it, and once the team fixes it in the version this server runs, says so once", async () => {
+it("shows each report's status on the message that sent it and gives one notice when the server runs the fix", async () => {
   const asked = (await rows()).filter((row) => row.role === "user" && row.text?.startsWith("@devs"));
   expect(asked).toHaveLength(2);
   await until(async () => (await rows()).filter((row) => row.bugReport?.status === "received").length === 2, 20_000);
@@ -160,16 +160,15 @@ it("shows each report's status on the message that sent it, and once the team fi
   expect(questions.at(-1)!.body.ids.sort()).toEqual(["report-1", "report-2"]);
   expect(questions.at(-1)!.body.installId).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
   expect(questions.every((question) => !question.signed)).toBe(true);
-  // The team marks both fixed in this very version.
-  Object.assign(team, { status: "fixed", fixedIn: VERSION });
-  const line = `notice: Fixed in ${VERSION}. Want to try again?`;
+  Object.assign(team, { status: "fixed", fixedIn: FIXED_IN });
+  const line = `notice: Fixed in ${FIXED_IN}. Want to try again?`;
   await until(async () => (await rows()).filter((row) => row.kind === "activity" && row.tool?.name === line).length === 2, 20_000);
   expect((await rows()).filter((row) => row.role === "user" && row.bugReport).map((row) => row.bugReport))
-    .toEqual([{ id: "report-1", status: "fixed", fixedIn: VERSION, running: true }, { id: "report-2", status: "fixed", fixedIn: VERSION, running: true }]);
-  expect((await rows()).find((row) => row.tool?.name === line)!.bugReport).toEqual({ id: expect.stringMatching(/^report-[12]$/), status: "fixed", fixedIn: VERSION, running: true });
+    .toEqual([{ id: "report-1", status: "fixed", fixedIn: FIXED_IN, running: true }, { id: "report-2", status: "fixed", fixedIn: FIXED_IN, running: true }]);
+  expect((await rows()).find((row) => row.tool?.name === line)!.bugReport).toEqual({ id: expect.stringMatching(/^report-[12]$/), status: "fixed", fixedIn: FIXED_IN, running: true });
   // One notification for each, about Scout's chat.
   const notifications = (await api("GET", "/api/notifications")).body.notifications as Array<{ kind: string; botName: string; threadId: string; body: string }>;
-  expect(notifications.filter((entry) => entry.body === `Fixed in ${VERSION}. Want to try again?`).map(({ kind, botName, threadId }) => ({ kind, botName, threadId })))
+  expect(notifications.filter((entry) => entry.body === `Fixed in ${FIXED_IN}. Want to try again?`).map(({ kind, botName, threadId }) => ({ kind, botName, threadId })))
     .toEqual([{ kind: "notice", botName: "Scout", threadId: scout.threadId }, { kind: "notice", botName: "Scout", threadId: scout.threadId }]);
   // Never again: several more rounds pass, and no more questions are asked about reports told.
   const after = questions.length;

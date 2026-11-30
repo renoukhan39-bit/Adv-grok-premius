@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { AppConfig } from "../config.ts";
 import type { InstanceConfigMap } from "../contracts.ts";
+import { OpenAICompatDriver } from "../drivers/openai-compat.ts";
 import { json, readBody } from "../harness/http.ts";
 import { endpointBaseUrl, endpointDisplayUrl, endpointModelsReadable } from "../openai-compat-endpoints.ts";
 import { requiredScope, type RequestAuth } from "../request-auth.ts";
@@ -271,6 +272,71 @@ describe("reading an added server's model list", () => {
     expect(await endpointModelsReadable({ url, key: SECRET })).toBe(true);
     expect(await endpointModelsReadable({ url, key: "wrong" })).toBe(false);
     expect(await endpointModelsReadable({ url: `${url}/nope`, key: SECRET })).toBe(false);
+  });
+});
+
+describe("checking LM Studio before adding it", () => {
+  const path = "/api/instances/lmstudio/check";
+
+  it("uses only the owner-specified loopback port and refuses checks in hosted and service contexts", async () => {
+    expect(requiredScope("POST", path)).toBe("admin");
+    const owner = await serve();
+    for (const body of [{ port: "0" }, { port: "65536" }, { port: "1234", url: "https://example.com" }, { port: "1234", token: "https://example.com" }]) {
+      expect((await owner.call("POST", path, body)).status).toBe(400);
+    }
+    const hosted = await serve({ hosted: true });
+    const service = await serve({ auth: { kind: "loopback", scopes: ["client"], trust: "service" } });
+    for (const instance of [hosted, service]) expect((await instance.call("POST", path, { port: "1234" })).status).toBe(403);
+  });
+
+  it("reads the chat catalog with the submitted token and persists nothing", async () => {
+    const observed: Array<{ method?: string; path?: string; auth?: string }> = [];
+    const modelServer = createServer((req, res) => {
+      observed.push({ method: req.method, path: req.url, auth: req.headers.authorization });
+      if (req.headers.authorization !== `Bearer ${SECRET}`) return json(res, 401, { error: SECRET });
+      return json(res, 200, { models: [
+        { type: "llm", key: "some/chat" }, { type: "llm", key: "some/chat" }, { type: "embedding", key: "some/vector" },
+      ] });
+    });
+    servers.push(modelServer);
+    await new Promise<void>((ready) => modelServer.listen(0, "127.0.0.1", ready));
+    const port = String((modelServer.address() as AddressInfo).port);
+    const api = await serve();
+    const checked = await api.call("POST", path, { port, token: SECRET });
+    expect(checked.status).toBe(200);
+    expect(checked.body).toEqual({ state: "connected", modelCount: 1 });
+    expect(observed).toEqual([{ method: "GET", path: "/api/v1/models", auth: `Bearer ${SECRET}` }]);
+    const unauthorized = await api.call("POST", path, { port });
+    expect(unauthorized.body).toEqual({ state: "auth" });
+    expect(unauthorized.text).not.toContain(SECRET);
+    expect(api.persisted).toEqual([]);
+  });
+
+  it("keeps catalog reads and generation on the configured origin if that server redirects", async () => {
+    const received: Array<string | undefined> = [];
+    const elsewhere = createServer((req, res) => { received.push(req.url); json(res, 200, { data: [{ id: "would-be-remote" }] }); });
+    servers.push(elsewhere);
+    await new Promise<void>((ready) => elsewhere.listen(0, "127.0.0.1", ready));
+    const destination = `http://127.0.0.1:${(elsewhere.address() as AddressInfo).port}/redirected`;
+    const redirected = createServer((_req, res) => { res.writeHead(307, { location: destination }).end(); });
+    servers.push(redirected);
+    await new Promise<void>((ready) => redirected.listen(0, "127.0.0.1", ready));
+    const port = String((redirected.address() as AddressInfo).port);
+    const api = await serve();
+    expect((await api.call("POST", path, { port, token: SECRET })).body).toEqual({ state: "unavailable" });
+
+    const instance = await OpenAICompatDriver.create({
+      instanceId: "test", displayName: "LM Studio", enabled: true, environment: {},
+      config: { url: `http://127.0.0.1:${port}/v1`, key: SECRET, apiKeyEnv: "OPENAI_COMPAT_API_KEY", catalog: "lmstudio" },
+    });
+    try {
+      await instance.refreshModels?.();
+      expect(instance.models).toEqual({ default: "", options: [] });
+      await expect(instance.generateText?.("Private fixture prompt", { model: "some/chat" })).rejects.toThrow();
+      expect(received).toEqual([]);
+    } finally {
+      await instance.dispose();
+    }
   });
 });
 

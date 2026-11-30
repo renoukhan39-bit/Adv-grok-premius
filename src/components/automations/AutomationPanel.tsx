@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { Check, Copy, Pause, Pencil, Play, RotateCw, Trash2, X } from "lucide-react";
 
-import { automationStatus, automationSubtitle, capital, lastReceived, lastWhen, runLine, STATUS_WORD, webhookCalls, type Automation } from "@/lib/automations";
+import { automationStatus, automationSubtitle, capital, lastReceived, lastWhen, STATUS_WORD, webhookCalls, type Automation } from "@/lib/automations";
 import { cn } from "@/lib/cn";
 import { copyText } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import { isRoutineProblemRun } from "@/lib/routines";
 import { loadWebhookCredentials, webhookCredentialStore } from "@/lib/webhook-credentials";
 import { AppEventsSection } from "./AppEventsSection";
+import { AutomationRunHistory } from "./AutomationRunHistory";
 import { useAllAutomationActions } from "./app-actions";
 import { FixButton, StatusMark } from "./parts";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -124,24 +125,8 @@ export function AutomationPanel({ automation, sentence, onClose, onEdit, onDelet
 
         {automation.appTrigger && <AppEventsSection trigger={automation.appTrigger} />}
 
-        <section>
-          <h3 className="mb-2 text-[12px] font-semibold uppercase tracking-wider text-ink-tertiary">{t("automations.panel.recent")}</h3>
-          {automation.runs.length === 0
-            ? <p className="text-[13px] text-ink-secondary">{t("automations.panel.noRuns")}</p>
-            : <ul className="space-y-1">{visibleRuns.map((run) => {
-              const line = runLine(run);
-              return (
-                <li key={run.id}>
-                  <button type="button" disabled={!run.threadId} onClick={() => actions.openRun(automation, run)} title={run.threadId ? t("automations.panel.open") : undefined}
-                    className="flex w-full items-baseline gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] hover:bg-raised disabled:hover:bg-transparent">
-                    <span className="shrink-0 text-ink-secondary">{line.when}</span>
-                    <span className={cn("shrink-0 font-semibold", line.mark === "✓" ? "text-success" : line.mark === "✗" ? "text-danger" : "text-warning")}>{line.mark}</span>
-                    <span className="min-w-0 truncate text-ink">{line.text}</span>
-                  </button>
-                </li>
-              );
-            })}</ul>}
-        </section>
+        <AutomationRunHistory key={automation.id} automationId={automation.id} recent={visibleRuns} canLoad={automation.runs.length >= RECENT}
+          onOpen={(run) => actions.openRun(automation, run)} />
         {actions.error && <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">{actions.error}</p>}
       </div>
 

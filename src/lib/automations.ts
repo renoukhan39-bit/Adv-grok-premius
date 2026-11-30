@@ -11,6 +11,7 @@ import { appProblem, appStatusParts, appWhen, skippedToday } from "@/lib/app-aut
 import { limitResetWhen } from "@/lib/limit-resets";
 import { routineLineText } from "@/lib/activity-text";
 import { partlyDone } from "@/lib/routine-display";
+import { compareRoutineHistory, routineRunCursor, routineRunTime as runTime } from "../../shared/routine-history";
 import type { OptionCardData } from "@/state/store";
 
 export type AutomationKind = "schedule" | "webhook" | "app";
@@ -39,8 +40,8 @@ export interface Automation {
   noStartStreak?: number;
 }
 
-const runTime = (run: RoutineRun) => run.startedAt ?? run.scheduledFor ?? run.createdAt;
 const newestFirst = (left: RoutineRun, right: RoutineRun) => runTime(right) - runTime(left);
+export const compareAutomationRuns = (left: RoutineRun, right: RoutineRun) => compareRoutineHistory(routineRunCursor(left), routineRunCursor(right));
 
 /** With `bots`, an automation whose bot no longer exists is left out: it can never run, so it is never shown. */
 export function automationsFrom(sources: { routines: readonly Routine[]; webhooks: readonly WebhookTrigger[]; appTriggers?: readonly AppTrigger[]; runs: readonly RoutineRun[]; bots?: readonly { id: string }[] }): Automation[] {

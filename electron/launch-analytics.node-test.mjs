@@ -4,7 +4,7 @@ import { createLaunchAnalytics, launchAnalyticsAllowed } from "./launch-analytic
 
 const ON = { packaged: true, env: {} };
 
-function launch({ choice = null, lastVersion = null, version = "0.1.170", packaged = true, env = {}, platform = "darwin" } = {}) {
+function launch({ choice = true, lastVersion = null, version = "0.1.170", packaged = true, env = {}, platform = "darwin" } = {}) {
   const sent = [];
   let clock = 1_000;
   const analytics = createLaunchAnalytics({
@@ -51,8 +51,11 @@ test("a failed server says why in a word from its list, and a main-window crash 
   assert.equal(sent.length, 2);
 });
 
-test("nothing is sent with the switch off, in development, under the smoke tests or in CI", () => {
-  for (const options of [{ choice: false }, { packaged: false }, { env: { OMB_SMOKE_TEST: "1" } }, { env: { CI: "true" } }]) {
+test("a fresh install, an upgrade with no choice, and disabled builds send nothing at launch", () => {
+  for (const options of [
+    { choice: null }, { choice: null, lastVersion: "0.1.177" }, { choice: false },
+    { packaged: false }, { env: { OMB_SMOKE_TEST: "1" } }, { env: { CI: "true" } },
+  ]) {
     const { analytics, sent } = launch(options);
     analytics.stage("started");
     analytics.stage("server_failed");
@@ -60,14 +63,11 @@ test("nothing is sent with the switch off, in development, under the smoke tests
   }
 });
 
-test("with no choice kept, only a first launch or one after a version that kept page opt-outs sends", () => {
-  assert.equal(launchAnalyticsAllowed({ ...ON, choice: true, firstLaunch: false, lastVersion: "0.1.1" }), true);
-  assert.equal(launchAnalyticsAllowed({ ...ON, choice: false, firstLaunch: true, lastVersion: null }), false);
-  assert.equal(launchAnalyticsAllowed({ ...ON, choice: null, firstLaunch: true, lastVersion: null }), true);
-  assert.equal(launchAnalyticsAllowed({ ...ON, choice: null, firstLaunch: false, lastVersion: "0.1.113" }), true);
-  assert.equal(launchAnalyticsAllowed({ ...ON, choice: null, firstLaunch: false, lastVersion: "0.2.0" }), true);
-  assert.equal(launchAnalyticsAllowed({ ...ON, choice: null, firstLaunch: false, lastVersion: "0.1.112" }), false);
-  assert.equal(launchAnalyticsAllowed({ ...ON, choice: null, firstLaunch: false, lastVersion: "garbage" }), false);
+test("a launch needs an explicit true choice", () => {
+  assert.equal(launchAnalyticsAllowed({ ...ON, choice: true }), true);
+  for (const choice of [null, false, undefined, "true", 1]) {
+    assert.equal(launchAnalyticsAllowed({ ...ON, choice }), false);
+  }
 });
 
 test("a send that throws or rejects never reaches the launch", async () => {

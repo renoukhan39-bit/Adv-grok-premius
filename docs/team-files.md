@@ -17,7 +17,7 @@ space used of 5 GB.
   they uploaded (and a folder of theirs only when everything in it is theirs too).
 - **`templates/`** is the team's template library (`server/team-templates.ts`, added from Share): everyone sees it,
   only an Owner or Admin uploads, renames or deletes anything in it there.
-- **Preview** of text, Markdown, CSV and JSON (up to 1 MB) and of PNG, JPEG, GIF and WebP pictures; anything else downloads.
+- **Preview** of text, Markdown, CSV, JSON, source files, and patches up to 1 MB. HTML opens as readable source with syntax highlighting. PNG, JPEG, GIF, and WebP open as pictures. Other file types are available to download.
 
 The desktop app and the browser show the same page. The routes (`/api/team-files/*`, below) are a member's, so the phone app
 may list and download from them; it has no page of its own.

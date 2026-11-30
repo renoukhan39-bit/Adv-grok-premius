@@ -21,6 +21,21 @@ it("gives an accent a readable text tone and ink", () => {
   expect(accentPalette("#5b21b6", "dark", "#0b1020")["accent-ink"]).toBe("#ffffff");
 });
 
+it.each([
+  ["#ffffff", "light", "#fcfcfc", ["#f0f0f0", "#dfdfdf"]],
+  ["#ffd400", "light", "#fcfcfc", ["#f0f0f0", "#dfdfdf"]],
+  ["#000000", "dark", "#000000", ["#0c0c0c", "#363636"]],
+  ["#767676", "dark", "#000000", ["#0c0c0c", "#363636"]],
+] as const)("derives accessible tones from %s in %s mode", (accent, mode, ground, surfaces) => {
+  const palette = accentPalette(accent, mode, ground, surfaces);
+  expect(contrast(parseHex(palette.accent!), parseHex(ground))).toBeGreaterThanOrEqual(3);
+  expect(contrast(parseHex(palette["accent-ink"]!), parseHex(palette.accent!))).toBeGreaterThanOrEqual(4.5);
+  for (const surface of [ground, ...surfaces]) {
+    expect(contrast(parseHex(palette["accent-text"]!), parseHex(surface))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(parseHex(palette.focus!), parseHex(surface))).toBeGreaterThanOrEqual(3);
+  }
+});
+
 describe("the guide's picture background", () => {
   it("lays enough of the canvas over a picture that main text stays at 4.5:1 over a black or white pixel, light and dark", async () => {
     const { themeGuide } = await import("../../../shared/theme");

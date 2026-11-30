@@ -17,6 +17,7 @@ import { skillImportLines } from "@/lib/skill-import";
 import { type Bot } from "@/state/store";
 import { useDesktopCapabilities } from "../DesktopCapabilities";
 import { connectAppFromBot } from "../AppGrantPrompt";
+import { MemoryExportButton } from "../MemoryExportButton";
 import { ServiceIcon } from "../ServiceIcon";
 import { RoutineEditor } from "../RoutinesPage";
 import { useWorkingFolder } from "../bot-settings/AccessSection";
@@ -285,6 +286,7 @@ export function MemoryPage({ bot }: PageContext) {
         </Card>
       )}
       {memoryOn && !memory.mine && <MemoryUpkeepCards bot={bot} onChanged={memory.reload} />}
+      {memoryOn && memory.docs && !memory.error && <MemoryExportButton key={`${bot.id}:${memory.mine}`} botId={bot.id} botName={bot.name} mine={memory.mine} />}
     </>
   );
 }

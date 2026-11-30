@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { ThemeFile } from "../../../shared/theme";
+import { contrast, parseHex } from "./palette";
 
 const values = new Map<string, string>();
 
@@ -19,12 +20,17 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   delete document.documentElement.dataset.skin;
+  delete document.documentElement.dataset.theme;
   document.documentElement.removeAttribute("style");
 });
 
 // The real skins set --code-color-scheme per skin; this stands in for them so paint() reads the worn skin's mode.
 const skinModes = document.createElement("style");
-skinModes.textContent = ':root[data-skin="daylight"] { --code-color-scheme: light; } :root[data-skin="midnight"] { --code-color-scheme: dark; }';
+skinModes.textContent = `
+  :root[data-skin="daylight"] { --code-color-scheme: light; }
+  :root[data-skin="midnight"] { --code-color-scheme: dark; }
+  :root[data-skin="amoled"] { --code-color-scheme: dark; --color-app: #000000; --color-card: #363636; }
+`;
 document.head.append(skinModes);
 
 async function wear(theme: ThemeFile, skinChoice: string) {
@@ -86,4 +92,22 @@ it("drops the interface tracking for a theme with its own font, and brings it ba
   runtime.wearTheme({ id: "plain", theme: { name: "Plain", accent: "#d97757" } });
   expect(root.style.getPropertyValue("--font-sans")).toBe("");
   expect(root.style.getPropertyValue("--tracking-ui")).toBe("");
+});
+
+it("restores a saved accent over AMOLED and accounts for the skin's card surface", async () => {
+  const root = document.documentElement;
+  await wear({ name: "Night", accent: "#000000" }, "amoled");
+  const text = () => root.style.getPropertyValue("--color-accent-text");
+  const previous = text();
+  expect(contrast(parseHex(previous), parseHex("#363636"))).toBeGreaterThanOrEqual(4.5);
+  expect(JSON.parse(values.get("omb-theme")!).theme.accent).toBe("#000000");
+
+  vi.resetModules();
+  root.removeAttribute("style");
+  const runtime = await import("./runtime");
+  runtime.startTheme();
+  expect(text()).toBe(previous);
+  runtime.wearTheme(null);
+  expect(text()).toBe("");
+  expect(document.documentElement.dataset.skin).toBe("amoled");
 });

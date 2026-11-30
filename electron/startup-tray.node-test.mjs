@@ -1,12 +1,23 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import nativeText from "./native-text.cjs";
+import product from "./product.cjs";
+import { PRODUCT_NAME } from "../shared/product-name.ts";
 import { createStartupScreen, startupScreenHtml } from "./startup-screen.mjs";
 import { createSystemTray } from "./system-tray.mjs";
 
 const iconPath = fileURLToPath(new URL("./resources/app-icon.png", import.meta.url));
+
+test("the splash uses the workspace product name and embeds the desktop icon", () => {
+  assert.equal(product.PRODUCT_NAME, PRODUCT_NAME);
+  const html = startupScreenHtml(iconPath);
+  assert.ok(html.includes(`<title>${PRODUCT_NAME}</title>`));
+  assert.ok(html.includes(`<h1>${PRODUCT_NAME}</h1>`));
+  assert.ok(html.includes(`data:image/png;base64,${readFileSync(iconPath).toString("base64")}`));
+});
 class Window extends EventEmitter {
   constructor(options = {}) {
     super(); this.options = options; this.destroyed = false; this.visible = false;
@@ -149,11 +160,11 @@ test("the tray's menu and the startup screen speak the app's language, and the t
   }
   const tray = createSystemTray({ Tray, Menu: { buildFromTemplate: value => value }, nativeImage: { createFromPath: () => ({ resize: () => ({}) }) },
     iconPath, getWindow: () => null, onQuit: () => {}, t: text.t });
-  assert.deepEqual(trayInstance.menu.map(item => item.label), ["Open OpenMausBot", undefined, "Quit OpenMausBot"]);
+  assert.deepEqual(trayInstance.menu.map(item => item.label), ["Open Adv-grok-premius", undefined, "Quit Adv-grok-premius"]);
   text.set("pt-br");
   tray.relabel();
-  assert.deepEqual(trayInstance.menu.map(item => item.label), ["Abrir o OpenMausBot", undefined, "Sair do OpenMausBot"]);
-  assert.equal(trayInstance.tooltip, "OpenMausBot");
+  assert.deepEqual(trayInstance.menu.map(item => item.label), ["Abrir o Adv-grok-premius", undefined, "Sair do Adv-grok-premius"]);
+  assert.equal(trayInstance.tooltip, "Adv-grok-premius");
   const html = startupScreenHtml(iconPath, { t: text.t, lang: text.intlTag() });
   assert.match(html, /<html lang="pt-BR">/);
   assert.match(html, /<button aria-label="Fechar"/);

@@ -3,6 +3,7 @@
 // otherwise they go through the MausBot Cloud Admin's research relay (its `/research/*` routes under the plan's X relay
 // URL), within the plan's monthly research budget.
 import { createHash, randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 
 import type { ServiceCredential } from "./included-services.ts";
 import { dollarsText, readCapped, tregAuthHeaders, tregErrorFor, X_MESSAGES, XResearchError } from "./x-research.ts";
@@ -205,13 +206,28 @@ export type ResearchAvailability = ReturnType<typeof createResearchAvailability>
 /** The research client for a credential: treg's own API with the person's key (`included` false), else the plan's
  * relay. One retry, with the same Idempotency-Key, when a call's answer is lost on the way or treg says it is still
  * running; anything else is answered once. */
-export function createResearchClient(credential: ServiceCredential, options: { fetcher?: typeof fetch; timeoutMs?: number; retryDelayMs?: number } = {}): ResearchClient {
+export function createResearchClient(credential: ServiceCredential, options: {
+  fetcher?: typeof fetch;
+  timeoutMs?: number;
+  retryDelayMs?: number;
+  signal?: AbortSignal;
+} = {}): ResearchClient {
   const fetcher = options.fetcher ?? fetch;
   const base = credential.api.replace(/\/+$/, "");
   const own = !credential.included;
   const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
+  const unreachable = () => new XResearchError("unavailable", own ? "Couldn't reach treg. Try again in a minute." : RESEARCH_MESSAGES.unavailable);
+  const deadline = () => {
+    const timeout = AbortSignal.timeout(timeoutMs);
+    return options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
+  };
+  const assertActive = (signal: AbortSignal) => {
+    if (options.signal?.aborted) throw new XResearchError("unavailable", "Research was cancelled.");
+    if (signal.aborted) throw new XResearchError("unavailable", "Research reached its time limit.");
+  };
 
-  async function send(method: string, path: string, init: { body?: string; headers?: Record<string, string> } = {}) {
+  async function send(method: string, path: string, signal: AbortSignal, init: { body?: string; headers?: Record<string, string> } = {}) {
+    assertActive(signal);
     let response: Response;
     try {
       response = await fetcher(`${base}${path}`, {
@@ -219,27 +235,30 @@ export function createResearchClient(credential: ServiceCredential, options: { f
         headers: { ...tregAuthHeaders(credential), accept: "application/json", ...(init.body === undefined ? {} : { "content-type": "application/json" }), ...init.headers },
         ...(init.body === undefined ? {} : { body: init.body }),
         redirect: "error",
-        signal: AbortSignal.timeout(timeoutMs),
+        signal,
       });
     } catch {
+      assertActive(signal);
       return null;
     }
     const raw = await readCapped(response).catch((error: unknown) => {
+      assertActive(signal);
       throw error instanceof XResearchError ? new XResearchError("unavailable", "That answer was too large to read. Ask for fewer results.") : error;
     });
+    assertActive(signal);
     const body = parsed(raw);
     if (!response.ok) throw own ? tregErrorFor(response.status, body, response.headers) : relayError(response.status, body);
     return { body, headers: response.headers };
   }
 
-  const answered = async (method: string, path: string, init?: { body?: string; headers?: Record<string, string> }) => {
-    const answer = await send(method, path, init);
-    if (!answer) throw new XResearchError("unavailable", own ? "Couldn't reach treg. Try again in a minute." : RESEARCH_MESSAGES.unavailable);
+  const answered = async (path: string, signal: AbortSignal) => {
+    const answer = await send("GET", path, signal);
+    if (!answer) throw unreachable();
     return answer;
   };
 
-  async function endpointRow(id: string): Promise<Row> {
-    const { body } = await answered("GET", `/catalog/endpoints/${encodeURIComponent(id)}`);
+  async function endpointRow(id: string, signal: AbortSignal): Promise<Row> {
+    const { body } = await answered(`/catalog/endpoints/${encodeURIComponent(id)}`, signal);
     const row = isRow(body) && isRow(body.endpoint) ? body.endpoint : null;
     if (!row || row.id !== id || !text(row.method)) throw new XResearchError("unavailable", `treg's catalog row for ${id} can't be read.`);
     return row;
@@ -247,27 +266,29 @@ export function createResearchClient(credential: ServiceCredential, options: { f
 
   return {
     async search({ job, limit }) {
-      if (!own) return (await answered("GET", `/research/search?${new URLSearchParams({ q: job, limit: String(limit) })}`)).body;
-      const { body } = await answered("GET", `/catalog/search?${new URLSearchParams({ q: job, limit: String(limit) })}`);
+      const query = new URLSearchParams({ q: job, limit: String(limit) });
+      if (!own) return (await answered(`/research/search?${query}`, deadline())).body;
+      const { body } = await answered(`/catalog/search?${query}`, deadline());
       const rows = isRow(body) && Array.isArray(body.results) ? body.results.filter(isRow) : [];
       const results = rows.map((row) => endpointView(row, { maxParamsChars: PARAMS_IN_SEARCH })).filter((view): view is Row => view !== null).slice(0, limit);
       return { query: job, results, ...(isRow(body) && text(body.verdict) ? { verdict: body.verdict } : {}) };
     },
     async endpoint(id) {
-      if (!own) return (await answered("GET", `/research/endpoints/${encodeURIComponent(id)}`)).body;
-      return { endpoint: endpointView(await endpointRow(id)) };
+      if (!own) return (await answered(`/research/endpoints/${encodeURIComponent(id)}`, deadline())).body;
+      return { endpoint: endpointView(await endpointRow(id, deadline())) };
     },
     async call(input, callOptions = {}) {
+      const signal = deadline();
       const key = callOptions.idempotencyKey ?? randomUUID();
       let request: { method: string; path: string; body?: string };
       if (own) {
-        const row = await endpointRow(input.id);
+        const row = await endpointRow(input.id, signal);
         const built = researchRequest(row, input);
         request = { method: String(row.method).toUpperCase(), path: `/call/${encodeURIComponent(input.id)}${built.search}`, ...(built.body === undefined ? {} : { body: built.body }) };
       } else {
         request = { method: "POST", path: `/research/call/${encodeURIComponent(input.id)}`, body: JSON.stringify({ ...(input.params === undefined ? {} : { params: input.params }), ...(input.query ? { query: input.query } : {}) }) };
       }
-      const once = () => send(request.method, request.path, { ...(request.body === undefined ? {} : { body: request.body }), headers: { "idempotency-key": key } });
+      const once = () => send(request.method, request.path, signal, { ...(request.body === undefined ? {} : { body: request.body }), headers: { "idempotency-key": key } });
       let answer: Awaited<ReturnType<typeof send>>;
       try {
         answer = await once();
@@ -276,10 +297,13 @@ export function createResearchClient(credential: ServiceCredential, options: { f
         answer = null;
       }
       if (!answer) {
-        await new Promise((resolve) => setTimeout(resolve, options.retryDelayMs ?? 2_000));
+        await delay(options.retryDelayMs ?? 2_000, undefined, { signal }).catch((error: unknown) => {
+          assertActive(signal);
+          throw error;
+        });
         answer = await once();
       }
-      if (!answer) throw new XResearchError("unavailable", own ? "Couldn't reach treg. Try again in a minute." : RESEARCH_MESSAGES.unavailable);
+      if (!answer) throw unreachable();
       const { body, headers } = answer;
       const costUsd = own ? costOf(headers.get("x-treg-cost-micro"), 1_000_000) : costOf(headers.get("x-omb-research-charged-usd"), 1);
       const failed = headers.get(own ? "x-treg-upstream-failed" : "x-omb-research-upstream-failed")?.slice(0, 200);

@@ -11,6 +11,19 @@ A bot or a whole department can be shared as a **template**: a small folder anyo
   A bot can also add one when you paste the link or folder path in your own message ("import <link>"). A link to a
   private repository works once GitHub is connected in Apps (below).
 
+## Built-in teams
+
+Open **+ → Templates**, then choose one of the eight built-in teams. The preview shows its roles and room. Choose
+**Add team** to create a department alongside your existing conversations, with a lead bot and a room for the team.
+You can search for a team by name, category, or role.
+
+The app includes teams for software development, research, study, personal productivity, data analysis, content
+creation, business planning, and project management. They can be previewed and installed when the community catalog
+is unavailable. Each team uses the workspace's default model and includes a team brief and role instructions. Bot
+models still require a configured provider. These templates carry no credentials, private memory, connected apps,
+skills, schedules, or permission grants. You can edit the imported bots and share the resulting department through
+the same controls as any other department.
+
 ## What the folder holds
 
 ```

@@ -396,6 +396,25 @@ it("preserves the sign-in error when automatic recovery is disabled", async () =
   });
 }, 90_000);
 
+it("keeps a comparison on its selected model when the configured backup could take over", async () => {
+  await withRecoveryFixture({ backupFails: true, codexBackup: true }, async ({ api, control, backupPrompts }) => {
+    const healthy = { instanceId: "codex", model: "gpt-fake-default" };
+    await api("PUT", "/api/config", { automaticRecovery: { enabled: true, backup: healthy } });
+    const { bot } = await control("new-bot", "--name", "Signed out comparison");
+    const { task } = await api("POST", `/api/bots/${bot.id}/tasks`, {
+      title: "Claude comparison", select: false, approvalMode: "ask", comparisonModel: backup,
+    }, 201);
+    expect(task).toMatchObject({ modelSelection: backup, modelLocked: true, followsBotModel: false, approvalMode: "ask" });
+    await control("send", "--bot", bot.id, "--task", task.threadId, "--text", "COMPARE_KEEP_SIGNED_OUT_CLAUDE");
+    expect((await control("wait", "--bot", bot.id, "--task", task.threadId, "--timeout", "30")).status).toBe("failed");
+    expect(backupPrompts()).toHaveLength(1);
+    const { messages } = await api("GET", `/api/threads/${task.threadId}/messages?limit=100`);
+    expect(messages.some((message: any) => message.tool?.name?.startsWith("recovery:"))).toBe(false);
+    const after = (await api("GET", "/api/bots")).bots.find((entry: any) => entry.id === bot.id);
+    expect(after.tasks.find((candidate: any) => candidate.threadId === task.threadId)).toMatchObject({ modelSelection: backup, modelLocked: true });
+  });
+}, 90_000);
+
 it.each(["Stop", "new message"])("does not recover a superseded turn after %s", async (action) => {
   await withRecoveryFixture({ gated: true }, async ({ api, control, calls, backupPrompts, failureFile, gateFile }) => {
     const { bot } = await control("new-bot", "--name", "Respect changed intent");

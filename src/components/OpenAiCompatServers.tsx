@@ -5,6 +5,7 @@ import { t } from "@/lib/i18n";
 import { keySaved } from "@/lib/product-events";
 import { addedServers } from "@/lib/openai-compat-endpoints";
 import { cn } from "@/lib/cn";
+import { LM_STUDIO_PLACEHOLDER_KEY, lmStudioBaseUrl, type LmStudioCheck } from "../../shared/local-model";
 import { KEY_FIELD } from "./keys/KeyRow";
 import { Select } from "./Select";
 
@@ -297,30 +298,47 @@ function useAddServer() {
   return { busy, error, add };
 }
 
-export const LM_STUDIO_PLACEHOLDER_KEY = "lm-studio";
-
-export function lmStudioBaseUrl(port: string): string | null {
-  const text = port.trim();
-  if (!/^[1-9]\d{0,4}$/.test(text)) return null;
-  const value = Number(text);
-  if (value > 65535) return null;
-  return `http://127.0.0.1:${value}/v1`;
-}
-
 export function LmStudioServer({ heading = true }: { heading?: boolean } = {}) {
   const { state } = useStore();
   const added = addedServers(state.instances);
   const [port, setPort] = useState("1234");
   const [token, setToken] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [checked, setChecked] = useState<LmStudioCheck | null>(null);
   const { busy, error, add: addServer } = useAddServer();
   const url = lmStudioBaseUrl(port);
   const present = Boolean(url && added.some((server) => server.url === url));
+  const locked = busy || checking;
+
+  const check = async () => {
+    if (locked || !url || present) return;
+    setChecking(true);
+    setChecked(null);
+    try {
+      const result = await api<LmStudioCheck>("/api/instances/lmstudio/check", {
+        method: "POST",
+        body: JSON.stringify({ port: port.trim(), ...(token.trim() ? { token: token.trim() } : {}) }),
+        timeoutMs: 10_000,
+      });
+      setChecked(result);
+    } catch {
+      setChecked({ state: "unavailable" });
+    } finally {
+      setChecking(false);
+    }
+  };
 
   const add = () => {
-    if (busy || !url || present) return;
+    if (locked || !url || present) return;
+    setChecked(null);
     void addServer({ displayName: "LM Studio", url, key: token.trim() || LM_STUDIO_PLACEHOLDER_KEY, catalog: "lmstudio" })
       .then((added) => { if (added) setToken(""); });
   };
+  const status = checking ? t("common.checking")
+    : checked?.state === "connected" ? t(checked.modelCount === 0 ? "lmStudio.noChatModels" : checked.modelCount === 1 ? "lmStudio.connectedOne" : "lmStudio.connected", { count: checked.modelCount })
+    : checked?.state === "auth" ? t("lmStudio.tokenRejected")
+    : checked?.state === "unavailable" ? t("lmStudio.checkFailed")
+    : null;
 
   return (
     <div>
@@ -332,33 +350,34 @@ export function LmStudioServer({ heading = true }: { heading?: boolean } = {}) {
           <input
             inputMode="numeric"
             value={port}
-            onChange={(event) => setPort(event.target.value)}
+            onChange={(event) => { setPort(event.target.value); setChecked(null); }}
             aria-label={t("lmStudio.port")}
             spellCheck={false}
-            disabled={busy}
+            disabled={locked}
             className={INPUT}
           />
         </label>
         <input
           type="password"
           value={token}
-          onChange={(event) => setToken(event.target.value)}
+          onChange={(event) => { setToken(event.target.value); setChecked(null); }}
           placeholder={t("lmStudio.token")}
           aria-label={t("lmStudio.token")}
           autoComplete="off"
-          disabled={busy}
+          disabled={locked}
           className={INPUT}
         />
         <p className="text-[12px] leading-4 text-ink-secondary">{t("lmStudio.tokenHint")}</p>
         {url && <p className="truncate text-[12px] leading-4 text-ink-secondary">{url}</p>}
-        <button
-          type="button"
-          onClick={add}
-          disabled={busy || !url || present}
-          className="ui-button self-end"
-        >
-          {busy ? t("lmStudio.adding") : t("lmStudio.add")}
-        </button>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <button type="button" onClick={add} disabled={locked || !url || present} className="ui-button">
+            {busy ? t("lmStudio.adding") : t("lmStudio.add")}
+          </button>
+          <button type="button" onClick={() => void check()} disabled={locked || !url || present} className="settings-quiet cursor-pointer">
+            {t("lmStudio.checkConnection")}
+          </button>
+        </div>
+        <div role="status" className={cn("text-[12px] leading-4", checked && checked.state !== "connected" ? "text-danger" : "text-ink-secondary")}>{status}</div>
         {present && <p className="text-[12px] text-ink-secondary">{t("lmStudio.added")}</p>}
       </div>
       {error && <div className="mt-1 text-[12px] text-danger">{error}</div>}
