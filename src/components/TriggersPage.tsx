@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Zap } from "lucide-react";
 
 import { automationsFrom, automationSentence, automationStatus, orderAutomations, runLine, statusLine, type Automation } from "@/lib/automations";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { relayLink } from "@/lib/relay-server";
 import { isRoutineProblemRun } from "@/lib/routines";
 import { saveWebhookCredential, webhookCredentialStore } from "@/lib/webhook-credentials";
 import { botInDepartment, filterableDepartments, GENERAL_DEPARTMENT } from "@/lib/department-filter";
@@ -29,12 +30,14 @@ import { schedulableBots, useTeamPeople } from "@/state/team-people";
 /** The bot filter earns its place only on a long list shared by several bots. */
 const FILTER_FROM = 9;
 const NO_BOTS: Bot[] = [];
+const WorkflowBuilder = lazy(() => import("./automations/WorkflowBuilder"));
 
 /** Automations: every schedule and every "when another app sends something", each as one plain sentence. */
 export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpenRoom: (id: string) => void }) {
   const state = useStoreSelector((s) => ({
     routinesFocus: s.routinesFocus, routines: s.routines, webhooks: s.webhooks, routineRuns: s.routineRuns, sections: s.sections,
     routinesUnreadable: s.config?.routinesUnreadable, routinesLoadState: s.routinesLoadState, hydrated: s.hydrated,
+    localPlace: s.hydrated && Boolean(s.config && !s.config.cloudHome && !s.config.team),
   }), sameFields), bots = useBotsApartFromTurns(), dispatch = useStoreDispatch();
   const actions = useAllAutomationActions();
   useMinuteTick();
@@ -46,8 +49,11 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
   const [botFilter, setBotFilter] = useState(focus?.botId ?? "all");
   const [department, setDepartment] = useState("all");
   const [newText, setNewText] = useState<string | null>(null);
+  const [showWorkflows, setShowWorkflows] = useState(false);
   const [editing, setEditing] = useState<{ kind: SetUpKind; id?: string; botId?: string } | null>(null);
   const routinesOnly = window.ogb?.remoteClient?.active === true;
+  const canBuildWorkflows = import.meta.env.VITE_WORKFLOW_BUILDER === "1" && state.localPlace && !routinesOnly && !relayLink()
+    && ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
   const visibleBots = bots.filter((bot) => !bot.hidden);
   // An editor reads each bot's threads, so while one is open the page follows every change to the bots.
   const editorBots = useStoreSelector((s) => editing ? s.bots : NO_BOTS).filter((bot) => !bot.hidden);
@@ -87,6 +93,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
       <ToolPageHeader backLabel={t("automations.back")} onBack={onBack} backRef={backButtonRef} besideSidebar={view === "list"}>
           <h1 data-tour="automations-page" className={TOOL_PAGE_TITLE}>{t("automations.title")}</h1>
           <ToolPageActions>
+            {canBuildWorkflows && <button type="button" className="ui-button" onClick={() => setShowWorkflows(true)}>{t("workflows.title")}</button>}
             {showDepartments && (
               <Select size="sm" aria-label={t("automations.allDepartments")} value={activeDepartment} onChange={(event) => { setDepartment(event.target.value); setBotFilter("all"); }} className="max-w-[180px]">
                 <option value="all">{t("automations.allDepartments")}</option>
@@ -169,6 +176,9 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
       {newText !== null && (
         <NewAutomation initialText={newText} onClose={() => setNewText(null)} onSetUpYourself={(kind, botId) => { setNewText(null); setEditing({ kind, botId }); }} />
       )}
+      {canBuildWorkflows && showWorkflows && <Suspense fallback={<span role="status" className="sr-only">{t("workflows.loading")}</span>}>
+        <WorkflowBuilder onClose={() => setShowWorkflows(false)} />
+      </Suspense>}
       {editing?.kind === "schedule" && (editRoutine || !editing.id) && <RoutineEditor routine={editRoutine} bots={schedulableBots(editorBots, team, editRoutine?.botId)} initialBotId={editing.botId} plain onClose={() => setEditing(null)} />}
       {editing?.kind === "webhook" && (editWebhook || !editing.id) && (
         <WebhookEditor webhook={editWebhook} bots={editorBots} initialBotId={editing.botId} onClose={() => setEditing(null)} onCredential={(credential, id) => { saveWebhookCredential(webhookCredentialStore(), id, credential); setOpenId(id); }} />

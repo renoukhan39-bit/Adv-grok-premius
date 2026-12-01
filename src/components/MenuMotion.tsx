@@ -1,13 +1,10 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { usePrefersReducedMotion } from "@/lib/reduced-motion";
+
+export { reducedMotion } from "@/lib/reduced-motion";
 
 /** Same length as `--animate-pop-in` in styles.css. */
 export const MENU_MOTION_MS = 200;
-
-export function reducedMotion(): boolean {
-  if (typeof document === "undefined") return false;
-  if (document.documentElement.dataset.reducedMotion === "true") return true;
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
 
 export interface MenuMotion {
   shown: boolean;
@@ -18,6 +15,7 @@ export interface MenuMotion {
 
 export function useMenuMotion(open: boolean): MenuMotion {
   const [mounted, setMounted] = useState(open);
+  const reduce = usePrefersReducedMotion();
 
   useLayoutEffect(() => {
     if (open) {
@@ -25,13 +23,13 @@ export function useMenuMotion(open: boolean): MenuMotion {
       return;
     }
     if (!mounted) return;
-    if (reducedMotion()) {
+    if (reduce) {
       setMounted(false);
       return;
     }
     const timer = window.setTimeout(() => setMounted(false), MENU_MOTION_MS);
     return () => window.clearTimeout(timer);
-  }, [open, mounted]);
+  }, [open, mounted, reduce]);
 
   // Read `open` itself, not only the trailing state, so the menu shows on the render its trigger flips and goes inert
   // on the render it closes.

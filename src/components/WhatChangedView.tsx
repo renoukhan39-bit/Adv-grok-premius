@@ -6,6 +6,7 @@ import { previewHeight } from "./HtmlFilePreview";
 import { readTableResponse } from "./TableFilePreview";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { reducedMotion } from "@/lib/reduced-motion";
 import { changeCount, type ChangeSegment, type TextComparison } from "../../shared/text-changes";
 
 /** What the view reads of each side: a preview limit, as for a Markdown file. */
@@ -137,7 +138,7 @@ export default function WhatChangedContent({ original, edited, fill = false }: {
     const target = body.current?.querySelector(`[data-change="${scrollTo.current}"]`);
     if (!target) return;
     scrollTo.current = -1;
-    target.scrollIntoView({ block: "center", behavior: "smooth" });
+    target.scrollIntoView({ block: "center", behavior: reducedMotion(target.ownerDocument) ? "auto" : "smooth" });
   }, [current, drawn]);
 
   const retry = <button type="button" className="mt-3 rounded-lg border border-hairline px-3 py-2 hover:bg-raised" onClick={() => setAttempt(attempt + 1)}>{t("chat.retry")}</button>;

@@ -1,9 +1,12 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Download, X } from "lucide-react";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
+import { comparisonReport, type ComparisonAnswer, type ComparisonReportLane } from "@/lib/comparison-report";
+import { downloadFile } from "@/lib/download-file";
 import { t } from "@/lib/i18n";
 import { MAX_COMPARISON_PROMPT, runComparison, type ComparisonModel, type ComparisonResult } from "@/lib/model-comparison";
 import { randomUuid } from "@/lib/random-uuid";
+import { relayLink } from "@/lib/relay-server";
 import { sendStop, useLiveTurn } from "@/lib/stop-turn";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { api, openBotThread, type Bot, type Message } from "@/state/store";
@@ -25,7 +28,9 @@ function ReplyText({ threadId, row }: { threadId: string; row: Message }) {
   return text ? <p className="whitespace-pre-wrap break-words text-[14px] leading-5 text-ink">{text}</p> : null;
 }
 
-function ComparisonReply({ botId, threadId, lane }: { botId: string; threadId: string; lane: ComparisonResult }) {
+function ComparisonReply({ botId, threadId, lane, onAnswer }: {
+  botId: string; threadId: string; lane: ComparisonResult; onAnswer(key: string, answer: ComparisonAnswer): void;
+}) {
   const [messages, setMessages] = useState<Message[]>(() => lane.receipt?.message ? [lane.receipt.message] : noMessages);
   const [readError, setReadError] = useState("");
   const [stopError, setStopError] = useState("");
@@ -33,7 +38,7 @@ function ComparisonReply({ botId, threadId, lane }: { botId: string; threadId: s
   const [queueCancelled, setQueueCancelled] = useState(false);
   const task = useStoreSelector((state) => state.bots.find((bot) => bot.id === botId)?.tasks?.find((task) => task.threadId === threadId));
   const turnId = useLiveTurn(threadId);
-  const replies = replyTo(messages, lane.sendId);
+  const replies = useMemo(() => replyTo(messages, lane.sendId), [messages, lane.sendId]);
   const terminal = replies.find((row) => row.turnTerminal);
   const prompt = messages.find((message) => message.sendId === lane.sendId);
   const rows = useLiveTranscriptLayout(threadId, replies, replies);
@@ -41,7 +46,19 @@ function ComparisonReply({ botId, threadId, lane }: { botId: string; threadId: s
   const queueId = !prompt && lane.receipt?.queueId;
   const canStop = !terminal && !queueCancelled && Boolean(queueId || turnId || task?.busy);
   const usage = terminal && task?.usage?.turns === 1 ? task.usage.lastTurn : undefined;
-  const elapsed = terminal?.turnCompletedAt && prompt ? Math.max(0, terminal.turnCompletedAt - prompt.at) / 1000 : null;
+  const elapsedMs = terminal?.turnCompletedAt && prompt ? Math.max(0, terminal.turnCompletedAt - prompt.at) : undefined;
+  const input = usage?.input, output = usage?.output, costUsd = usage?.costUsd;
+
+  useEffect(() => {
+    if (!terminal && !queueCancelled) return;
+    const text = replies.flatMap((row) => row.kind === "text" && row.role === "bot" && row.text?.trim() ? [row.text] : []);
+    onAnswer(lane.model.key, {
+      status: queueCancelled || terminal?.stoppedBy ? "cancelled" : text.length ? "answered" : "no-answer",
+      replies: text,
+      elapsedMs,
+      ...(input !== undefined && output !== undefined && { usage: { input, output, costUsd: costUsd ?? undefined } }),
+    });
+  }, [terminal, queueCancelled, replies, lane.model.key, elapsedMs, input, output, costUsd, onAnswer]);
 
   useEffect(() => {
     if (!lane.receipt || terminal || queueCancelled) return;
@@ -91,9 +108,9 @@ function ComparisonReply({ botId, threadId, lane }: { botId: string; threadId: s
       {!answerRows.length && !lane.error && <p role="status" className="text-[13px] text-ink-secondary">
         {t(queueCancelled ? "compare.cancelled" : terminal ? "compare.noAnswer" : !lane.receipt ? "compare.notSent" : queueId ? "compare.queued" : "compare.awaiting")}
       </p>}
-      {(usage || elapsed !== null) && <p className="text-[12px] tabular-nums text-ink-secondary">
+      {(usage || elapsedMs !== undefined) && <p className="text-[12px] tabular-nums text-ink-secondary">
         {[
-          elapsed !== null && t("compare.elapsed", { seconds: elapsed.toFixed(1) }),
+          elapsedMs !== undefined && t("compare.elapsed", { seconds: (elapsedMs / 1000).toFixed(1) }),
           usage && t("compare.tokens", { input: usage.input, output: usage.output }),
           usage?.costUsd != null && t("compare.estimated", { cost: usage.costUsd.toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 6 }) }),
         ].filter(Boolean).join(" · ")}
@@ -110,8 +127,12 @@ export function ModelComparison({ bot, models, onClose }: { bot: Bot; models: Co
   const [running, setRunning] = useState(false);
   const [results, setResults] = useState<ComparisonResult[] | null>(null);
   const [error, setError] = useState("");
+  const [answers, setAnswers] = useState<Record<string, ComparisonAnswer>>({});
+  const [preferred, setPreferred] = useState<string | null>(null);
+  const [exportError, setExportError] = useState(false);
   const dialog = useRef<HTMLDivElement>(null);
   const runRequest = useRef<AbortController | null>(null);
+  const connection = useRef(relayLink());
   const titleId = useId();
   const descriptionId = useId();
   const dispatch = useStoreDispatch();
@@ -121,6 +142,29 @@ export function ModelComparison({ bot, models, onClose }: { bot: Bot; models: Co
   const first = models.find((model) => model.key === firstKey);
   const second = models.find((model) => model.key === secondKey);
   const ready = Boolean(first && second && first !== second && prompt.trim());
+  const recordAnswer = useCallback((key: string, answer: ComparisonAnswer) => {
+    setAnswers((current) => ({ ...current, [key]: answer }));
+  }, []);
+  const reportLanes = results?.map((lane): ComparisonReportLane | null => {
+    const answer = answers[lane.model.key];
+    if (!answer && lane.receipt) return null;
+    return {
+      key: lane.model.key, label: lane.model.label, selection: lane.model.selection, threadId: lane.threadId,
+      ...(answer ?? { replies: [], status: lane.error ? "unconfirmed" : "unsent" }),
+    };
+  });
+
+  const download = () => {
+    if (!reportLanes || reportLanes.some((lane) => lane === null)) return;
+    try {
+      if (connection.current !== relayLink()) throw new Error(t("compare.exportFailed"));
+      const report = comparisonReport(prompt.trim(), reportLanes.filter((lane) => lane !== null), preferred);
+      downloadFile("model-comparison.json", new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }));
+      setExportError(false);
+    } catch {
+      setExportError(true);
+    }
+  };
 
   const run = async () => {
     if (runRequest.current || !first || !second || !ready) return;
@@ -162,18 +206,30 @@ export function ModelComparison({ bot, models, onClose }: { bot: Bot; models: Co
           </p>
           {error && <p role="alert" className="text-[13px] text-danger">{error}</p>}
           {results ? (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {results.map((lane) => (
-                <section key={lane.model.key} className="flex min-w-0 flex-col items-start gap-2 rounded-xl border border-hairline bg-card p-3">
-                  <h3 className="w-full truncate text-[14px] font-semibold" title={lane.model.label}>{lane.model.label}</h3>
-                  {lane.threadId ? <ComparisonReply botId={bot.id} threadId={lane.threadId} lane={lane} />
-                    : <p role="status" className="break-words text-[13px] text-danger">{lane.error}</p>}
-                  {lane.threadId && <button type="button" className="ui-button" onClick={() => {
-                    openBotThread(dispatch, bot, lane.threadId!, showThreads);
-                    onClose();
-                  }}>{t("compare.openConversation")}</button>}
-                </section>
-              ))}
+            <div className="space-y-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                {results.map((lane) => (
+                  <section key={lane.model.key} className="flex min-w-0 flex-col items-start gap-2 rounded-xl border border-hairline bg-card p-3">
+                    <h3 className="w-full truncate text-[14px] font-semibold" title={lane.model.label}>{lane.model.label}</h3>
+                    {lane.threadId ? <ComparisonReply botId={bot.id} threadId={lane.threadId} lane={lane} onAnswer={recordAnswer} />
+                      : <p role="status" className="break-words text-[13px] text-danger">{lane.error}</p>}
+                    {answers[lane.model.key]?.status === "answered" && <button type="button" className="ui-button"
+                      aria-pressed={preferred === lane.model.key} onClick={() => setPreferred((key) => key === lane.model.key ? null : lane.model.key)}>
+                      {t(preferred === lane.model.key ? "compare.preferred" : "compare.prefer")}
+                    </button>}
+                    {lane.threadId && <button type="button" className="ui-button" onClick={() => {
+                      openBotThread(dispatch, bot, lane.threadId!, showThreads);
+                      onClose();
+                    }}>{t("compare.openConversation")}</button>}
+                  </section>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {exportError && <p role="alert" className="text-[13px] text-danger">{t("compare.exportFailed")}</p>}
+                <button type="button" className="ui-button" disabled={reportLanes?.some((lane) => lane === null)} onClick={download}>
+                  <Download size={14} aria-hidden="true" />{t("compare.export")}
+                </button>
+              </div>
             </div>
           ) : (
             <form className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void run(); }}>

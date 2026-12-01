@@ -252,7 +252,4 @@ export function cloudSignInDue<Instance>(
 }
 
 
-export function reducedMotion(): boolean {
-  if (typeof document !== "undefined" && document.documentElement.dataset.reducedMotion === "true") return true;
-  return globalThis.window?.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-}
+export { reducedMotion } from "./reduced-motion";

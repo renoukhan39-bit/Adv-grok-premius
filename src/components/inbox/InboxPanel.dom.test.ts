@@ -3,11 +3,19 @@ import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const server = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body?: unknown }>, view: null as null | { rows: Array<{ id: string; tab: string; kind?: string; unread?: boolean }> } }));
+const server = vi.hoisted(() => ({
+  calls: [] as Array<{ path: string; method: string; body?: unknown }>,
+  view: null as null | { rows: Array<{ id: string; tab: string; kind?: string; unread?: boolean }> },
+  today: null as null | { lines: import("../../../shared/today").TodayLine[] },
+}));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
 vi.mock("../../state/api", () => ({
   api: vi.fn(async (path: string, init?: RequestInit) => {
     server.calls.push({ path, method: init?.method ?? "GET", ...(init?.body ? { body: JSON.parse(String(init.body)) } : {}) });
+    if (path.startsWith("/api/today?since=")) {
+      if (!server.today) throw new Error("Report unavailable");
+      return server.today;
+    }
     const done = /^\/api\/inbox\/([\w-]+)\/done$/.exec(path);
     if (done && server.view) server.view = { ...server.view, rows: server.view.rows.map((row) => (row.id === done[1] ? { ...row, tab: "done", unread: false } : row)) };
     if (path === "/api/inbox/read-all" && server.view) server.view = { ...server.view, rows: server.view.rows.map((row) => (row.unread && row.kind === "result"
@@ -40,6 +48,7 @@ const shown = (view: InboxView) => { server.view = view; setInboxView(view); };
 beforeEach(() => {
   root = createRoot(document.body.appendChild(document.createElement("div")));
   server.calls.length = 0;
+  server.today = null;
   dispatch.mockClear();
   shown(inboxView());
 });
@@ -134,6 +143,75 @@ describe("the inbox panel", () => {
     await mount(createElement(InboxPanel));
     expect(document.querySelector('[data-inbox-panel="sheet"]')).not.toBeNull();
     expect(document.querySelector('[data-inbox-panel="side"]')).toBeNull();
+  });
+
+  it("shows scoped work and outcomes from Mission control, filters by bot, and opens the original chat", async () => {
+    const reporter = {
+      id: "reporter", name: "Reporter", threadId: "rep-main", tasks: [
+        { threadId: "rep-active", title: "Draft review", createdAt: INBOX_NOW, busy: true,
+          handoff: { id: "part", state: "working", at: INBOX_NOW } },
+        { threadId: "rep-daily", title: "Daily digest", createdAt: INBOX_NOW, routineRunId: "run", busy: true },
+      ],
+    } as Bot;
+    const scout = {
+      id: "scout", name: "Scout", threadId: "scout-main", tasks: [
+        { threadId: "scout-handoff", title: "Collect context", createdAt: INBOX_NOW,
+          handoff: { id: "context", state: "claimed", at: INBOX_NOW } },
+      ],
+    } as Bot;
+    const hidden = { ...scout, id: "hidden", name: "Hidden bot", hidden: true };
+    server.today = { lines: [
+      { id: "result", at: INBOX_NOW, botId: "reporter", threadId: "rep-active", title: "Earlier review", ok: false, error: "The file was unavailable.", outcomes: {} },
+      { id: "other", at: INBOX_NOW, botId: "hidden", title: "Hidden outcome", ok: true, outcomes: {} },
+    ] };
+    openInbox();
+    await mount(createElement(InboxPanel), [reporter, scout, hidden]);
+    expect(server.calls.some(({ path }) => path.startsWith("/api/today"))).toBe(false);
+    await click("[data-open-mission-control]");
+    const mission = document.querySelector("[data-mission-control]")!;
+    expect(mission.textContent).toContain("Draft review");
+    expect(mission.textContent).toContain("Collect context");
+    expect(mission.textContent).toContain("Daily digest");
+    expect(mission.textContent).toContain("The file was unavailable.");
+    expect(mission.textContent).not.toContain("Hidden");
+    expect(server.calls.filter(({ path }) => path.startsWith("/api/today"))).toHaveLength(1);
+    await click('[data-mission-result="result"] button');
+    expect(dispatch).toHaveBeenCalledWith({ type: "revealThread", threadId: "rep-active" });
+    await act(async () => {
+      const select = mission.querySelector("select")!;
+      select.value = "scout";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(mission.textContent).toContain("Collect context");
+    expect(mission.textContent).not.toContain("Draft review");
+    expect(mission.textContent).not.toContain("Earlier review");
+    await click('[data-mission-control] button[aria-label*="Collect context"]');
+    expect(dispatch).toHaveBeenCalledWith({ type: "switchTask", botId: "scout", threadId: "scout-handoff" });
+    await act(async () => {
+      mission.querySelector("button")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(document.querySelector("[data-mission-control]")).toBeNull();
+    expect(document.activeElement).toBe(document.querySelector("[data-open-mission-control]"));
+  });
+
+  it("keeps live work visible when recent results fail to load and retries on request", async () => {
+    const reporter = {
+      id: "reporter", name: "Reporter", threadId: "rep-main",
+      tasks: [{ threadId: "rep-active", title: "Draft review", createdAt: INBOX_NOW, busy: true }],
+    } as Bot;
+    openInbox();
+    await mount(createElement(InboxPanel), [reporter]);
+    await click("[data-open-mission-control]");
+    const mission = document.querySelector("[data-mission-control]")!;
+    expect(mission.textContent).toContain("Draft review");
+    expect(mission.querySelector('[role="alert"]')?.textContent).toBe("Couldn't load recent results.");
+    server.today = { lines: [] };
+    await act(async () => {
+      const retry = [...mission.querySelectorAll("button")].find((button) => button.textContent === "Try again");
+      retry!.click();
+    });
+    expect(mission.textContent).toContain("No recent results.");
+    expect(mission.querySelector('[role="alert"]')).toBeNull();
   });
 
   it("shows a pinned conversation once, and counts its unread news once", async () => {

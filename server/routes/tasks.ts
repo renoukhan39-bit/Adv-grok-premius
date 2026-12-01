@@ -19,6 +19,7 @@ import type { MessagePage } from "./channels.ts";
 import { bulkDeleteThreadIds, type BulkDeleteRefusal } from "./bulk-delete.ts";
 import { forkMessageId } from "./fork-request.ts";
 import { createProjectKnowledgeRoutes } from "./project-knowledge.ts";
+import { createResearchSessionRoutes } from "./research-session.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import { madeThread, sawThread } from "../thread-presence.ts";
 import { refusalBody, userError } from "../user-errors.ts";
@@ -95,6 +96,10 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
   const HOSTED_FULL_ACCESS_REFUSAL = deps.hostedFullAccessRefusal;
   const knowledge = !CLOUD_HOME && !HOSTED_WORKSPACE
     ? createProjectKnowledgeRoutes((botId, projectId) => Boolean(store.project(botId, projectId))) : null;
+  const research = !CLOUD_HOME && !HOSTED_WORKSPACE ? createResearchSessionRoutes((auth, botId, threadId) => {
+    const task = store.taskByThread(botId, threadId);
+    return Boolean(task && !task.routineRunId && !cloudThreadRefusal(auth, threadId));
+  }) : null;
   const deleteRefusal = (auth: RequestAuth, botId: string, threadId: string): { status: 403 | 404 | 409; error: string } | null => {
     if (!store.taskByThread(botId, threadId)) return { status: 404, error: "no such task" };
     const notYours = cloudThreadRefusal(auth, threadId);
@@ -121,8 +126,9 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
     }
     return result;
   };
-  return Object.assign(async ({ req, res, url, path, method, auth, json, readBody }: Parameters<RouteHandler>[0]) => {
-    if (knowledge && await knowledge({ req, res, url, path, method, auth, json, readBody }) !== PASS) return;
+  return Object.assign(async (context: Parameters<RouteHandler>[0]) => {
+    if ((knowledge && await knowledge(context) !== PASS) || (research && await research(context) !== PASS)) return;
+    const { req, res, url, path, method, auth, json, readBody } = context;
     let m: RegExpMatchArray | null = null;
 
     // Folders group conversations without owning their transcripts, settings or working directories.

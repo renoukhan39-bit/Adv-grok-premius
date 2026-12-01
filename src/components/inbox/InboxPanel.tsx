@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
-import { Check, Inbox, Maximize2, Minimize2, Search, X } from "lucide-react";
+import { Activity, Check, ChevronRight, Inbox, Maximize2, Minimize2, Search, X } from "lucide-react";
 import type { InboxRow } from "../../../shared/inbox";
 import { cn } from "@/lib/cn";
 import { useAdvancedMode } from "@/lib/interface-mode";
@@ -13,6 +13,7 @@ import { useActiveLocale } from "@/lib/use-active-locale";
 import { InboxActive, inboxAttentionEntries, inboxOpenThread, readNewsThreads, unreadConversations } from "./InboxActive";
 import { attentionJumpAction, attentionUnpinAction } from "../SidebarBotActivity";
 import { InboxReading } from "./InboxReading";
+import { MissionControl } from "./MissionControl";
 import { InboxRowItem } from "./InboxRow";
 import { FinishedThreads, finishedThreads } from "./FinishedThreads";
 import { PinnedThreads, pinnedThreadRows } from "./PinnedThreads";
@@ -34,6 +35,19 @@ export const InboxPanel = memo(function InboxPanel() {
   const [now, setNow] = useState(() => Date.now());
   const [query, setQuery] = useState("");
   const [showDone, setShowDone] = useState(false);
+  const [showMission, setShowMission] = useState(false);
+  const missionButton = useRef<HTMLButtonElement>(null);
+  const restoreMissionFocus = useRef(false);
+  const leaveMission = () => {
+    restoreMissionFocus.current = true;
+    setShowMission(false);
+  };
+  useEffect(() => {
+    if (!showMission && restoreMissionFocus.current && missionButton.current) {
+      restoreMissionFocus.current = false;
+      missionButton.current.focus();
+    }
+  }, [showMission]);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(timer);
@@ -42,6 +56,7 @@ export const InboxPanel = memo(function InboxPanel() {
     if (event.key !== "Escape" || event.defaultPrevented) return;
     event.preventDefault();
     if (panel.reading) readInboxLine(null);
+    else if (showMission) leaveMission();
     else closeInbox();
   };
   const reading = panel.reading ? view?.rows.find((row) => row.id === panel.reading) : undefined;
@@ -91,7 +106,7 @@ export const InboxPanel = memo(function InboxPanel() {
           <span className="min-w-0 truncate font-medium text-ink">{t("inbox.panel.title")}</span>
           {count > 0 && <span data-inbox-tab-count className="shrink-0 tabular-nums text-ink-tertiary">{count}</span>}
         </div>
-        {view?.rows.some((row) => row.unread) && (
+        {!showMission && view?.rows.some((row) => row.unread) && (
           <button type="button" data-inbox-mark-all onClick={markAllInboxRead} disabled={markingAll}
             className="mt-[9px] shrink-0 whitespace-nowrap text-[12px] text-accent hover:underline disabled:opacity-50 disabled:hover:no-underline">
             {t("inbox.markAllRead")}
@@ -110,9 +125,19 @@ export const InboxPanel = memo(function InboxPanel() {
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {reading && view ? (
           <InboxReading view={view} row={reading} now={now} position={at >= 0 ? { index: at, count: rows.length } : null} onStep={step} />
+        ) : showMission ? (
+          <MissionControl now={now} current={openThread} phone={phone} onBack={leaveMission} />
         ) : (
           <>
             <div className="min-h-0 flex-1 overflow-y-auto">
+              <div className="px-1.5">
+                <button ref={missionButton} type="button" data-open-mission-control onClick={() => setShowMission(true)}
+                  className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-start text-[13px] text-ink hover:bg-menu-hover focus-visible:outline-2 focus-visible:outline-focus touch:min-h-11">
+                  <Activity size={16} aria-hidden="true" className="shrink-0 text-ink-secondary" />
+                  <span className="min-w-0 flex-1">{t("missionControl.title")}</span>
+                  <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-ink-secondary rtl:rotate-180" />
+                </button>
+              </div>
               {/* The conversations each bot and room pinned, at the top of the list. */}
               {!query.trim() && <PinnedThreads rows={pinnedRows} now={now} current={openThread} onOpen={(row) => dispatch(attentionJumpAction(row))} onUnpin={(row) => dispatch(attentionUnpinAction(row))} />}
               {listed.length > 0 && <label className="mx-[13px] my-2.5 flex h-8 items-center gap-2 rounded-lg bg-ink/[0.045] px-2.5 ring-[0.5px] ring-ink/[0.12] focus-within:ring-ink/30">

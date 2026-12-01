@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { peerLine } from "@/lib/peer-message";
+import { reducedMotion } from "@/lib/reduced-motion";
 import { UNREAD_DIVIDER_FADE_MS, UNREAD_DIVIDER_LINGER_MS } from "@/lib/unread-divider";
 import type { Message } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -30,7 +31,7 @@ export function useUnreadDivider({ threadId, messages, following }: {
     const done = () => dispatch({ type: "unreadDividerDone", threadId });
     let fold: ReturnType<typeof setTimeout> | undefined;
     const linger = setTimeout(() => {
-      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return done();
+      if (reducedMotion()) return done();
       setFadingId(messageId);
       fold = setTimeout(done, UNREAD_DIVIDER_FADE_MS);
     }, UNREAD_DIVIDER_LINGER_MS);

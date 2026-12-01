@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { BotLibrary } from "../../../shared/bot-library";
 import type { Bot, Message } from "@/state/store";
-import { allLibraryItems, libraryItems, threadLabel } from "./library-items";
+import { allLibraryItems, filterLibraryItems, libraryItems, threadLabel } from "./library-items";
 
 const bot = (messages: Message[], over: Partial<Bot> = {}) => ({
   id: "scout", threadId: "t1", messages,
@@ -34,6 +34,7 @@ describe("allLibraryItems", () => {
     const items = allLibraryItems(open, libraryItems(open), remote);
     expect(items.pages.map((page) => [page.title, page.threadId])).toEqual([["Two", "t2"], ["m1", "t1"]]);
     expect(items.apps.map((app) => app.title)).toEqual(["Quote", "Archived app"]);
+    expect(items.images.map((item) => [item.name, item.threadId, item.messageId])).toEqual([["pic.png", "t2", "f2"]]);
     expect(items.shared.map((item) => [item.file.name, item.threadId])).toEqual([["out.csv", "t2"], ["plan.md", "t2"], ["notes.txt", "t3"]]);
   });
 
@@ -43,6 +44,23 @@ describe("allLibraryItems", () => {
     expect(allLibraryItems(open, libraryItems(open), remote).pages).toEqual([]);
     const local = libraryItems(bot([live("m5", 5, "https://five.mausbot.page/")]));
     expect(allLibraryItems(bot([]), local, null)).toBe(local);
+  });
+});
+
+describe("artifact filters", () => {
+  it("combines kind and name filters with the readable conversation title", () => {
+    const local = bot([
+      live("budget", 20, "https://example.test/letters"),
+      { ...reply("image", 30, ""), attachments: [{ path: "/host-only/uuid.png", name: "Résumé sketch.png", kind: "image", mime: "image/png" }] },
+      reply("notes", 40, "[plan](/host-only/plan.md)"),
+    ]);
+    const items = libraryItems(local);
+    const label = (id: string) => threadLabel(local, id, true);
+    expect(filterLibraryItems(items, "images", "RÉSUMÉ", label).images.map((image) => image.name)).toEqual(["Résumé sketch.png"]);
+    expect(filterLibraryItems(items, "pages", "launch", label).pages.map((page) => page.title)).toEqual(["budget"]);
+    expect(filterLibraryItems(items, "files", "launch", label).shared.map((item) => item.file.name)).toEqual(["plan.md"]);
+    expect(filterLibraryItems(items, "all", "host-only", label)).toEqual({ pages: [], apps: [], images: [], shared: [], unshared: [] });
+    expect(filterLibraryItems(items, "apps", "launch", label)).toEqual({ pages: [], apps: [], images: [], shared: [], unshared: [] });
   });
 });
 

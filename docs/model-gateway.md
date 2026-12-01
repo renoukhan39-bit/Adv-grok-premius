@@ -10,4 +10,6 @@ The comparison opens two new Ask conversations under the same bot. It checks eac
 
 Open either conversation for the full transcript, approvals, and normal follow-ups. The app saves each thread independently. The comparison shows text replies alongside one another, with elapsed time, token counts and estimated costs when the runtime records those fields. Stop applies to a single response. Closing the comparison leaves accepted work running.
 
-This preview compares two text turns. It does not import attachments or another thread's history, generate a synthesis, or save a separate comparison record.
+When both turns settle, choose **Download comparison (JSON)** to save the prompt, separate text responses, and available usage and elapsed time. Mark a finished answer as preferred to include that choice in the download. The file is created in the browser and may contain private prompt and reply text.
+
+This preview compares two text turns. Attachments, other thread history, and synthesized replies are outside its scope.

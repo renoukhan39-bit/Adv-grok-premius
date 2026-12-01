@@ -370,6 +370,8 @@ in the model picker automatically.
 
 For local models, see [Ollama and LM Studio setup](docs/local-ai.md). Press **Ctrl+K** or **Cmd+K** to find conversations or run a workspace command. In **Settings → Appearance → Light or dark**, choose **AMOLED** for a black workspace. To change accents, open **Your themes**, create or edit a theme, choose an accent, and save and apply the theme.
 
+In **Settings → Appearance → Motion**, select **Reduce motion** to limit animations and smooth scrolling in the app. **System** follows the device preference. The choice is saved for the current browser or app view and applies immediately.
+
 Package the desktop application:
 
 ```sh

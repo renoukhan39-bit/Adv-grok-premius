@@ -92,7 +92,7 @@ export function collectBotLibrary(input: { botId: string; threadIds: readonly st
     seenReplies.add(row.messageId);
     const attachments = attachmentsOf(row.attachments);
     const links = typeof row.text === "string" ? replyFileLinks(row.text) : [];
-    if (!links.length && !attachments.some((attachment) => attachment.kind === "file")) continue;
+    if (!links.length && !attachments.some((attachment) => attachment.kind === "file" || attachment.kind === "image")) continue;
     shared += links.length + attachments.length;
     files.push({ threadId: row.threadId, messageId: row.messageId, at: row.at, attachments, links });
   }

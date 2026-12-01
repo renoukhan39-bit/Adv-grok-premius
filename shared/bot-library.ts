@@ -10,7 +10,7 @@ export interface BotLibraryPage { threadId: string; messageId: string; at: numbe
 
 export interface BotLibraryApp { threadId: string; messageId: string; at: number; title: string }
 
-/** One bot reply that shares files: its attached files, and the local file links in its text, as authored. */
+/** One bot reply with file or image attachments, or with local file links in its text, as authored. */
 export interface BotLibraryFileMessage {
   threadId: string;
   messageId: string;

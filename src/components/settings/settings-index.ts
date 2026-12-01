@@ -240,6 +240,7 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   { id: "light-dark", page: "appearance", anchor: "look", labelKey: "settings.theme.lightOrDark", topFor: ["dark mode", "night mode", "light mode", "amoled"], synonyms: ["dark", "light", "system", "oled"] },
   { id: "custom-themes", page: "appearance", anchor: "custom-themes", labelKey: "settings.customThemes.title", synonyms: ["accent color", "accent colour", "custom colors", "theme editor"] },
   { id: "theme", page: "appearance", anchor: "look", labelKey: "settings.theme.title", synonyms: ["skin", "looks", "themes"] },
+  { id: "motion", page: "appearance", anchor: "look", labelKey: "settings.appearance.motion", topFor: ["reduced motion", "reduce motion", "animations"], synonyms: ["motion sensitivity", "animation"] },
   { id: "bubbles", page: "appearance", anchor: "look", labelKey: "settings.userBubbles.simpleTitle", synonyms: ["message color", "my messages", "bubbles"] },
   { id: "tool-calls", page: "appearance", anchor: "chat", labelKey: "settings.appearance.chat", synonyms: ["tool calls", "this run", "chat width", "font", "typeface"] },
   { id: "layout", page: "appearance", anchor: "appearance", labelKey: "settings.appearance.layout", advanced: true, synonyms: ["show your computers", "rail", "window frame", "title bar", "threads", "tools layout", "pinned", "circles", "universal pins", "pinned panels"] },

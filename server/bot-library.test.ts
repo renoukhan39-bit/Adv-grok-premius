@@ -53,6 +53,15 @@ describe("collectBotLibrary", () => {
     expect(library.files.map((each) => [each.messageId, each.threadId])).toEqual([["fr", "fork-src"]]);
   });
 
+  it("includes replies that produced only an image", () => {
+    importThread("lib-images", [reply("art", 10, "", { attachments: [
+      { path: "/work/study.png", kind: "image", name: "Field study.png", mime: "image/png" },
+    ] })], "art");
+    expect(collectBotLibrary({ botId: "scout", threadIds: ["lib-images"], pages: [] }).files).toEqual([
+      { threadId: "lib-images", messageId: "art", at: 10, links: [], attachments: [{ path: "/work/study.png", kind: "image", name: "Field study.png" }] },
+    ]);
+  });
+
   it("answers nothing for no conversations", () => {
     expect(collectBotLibrary({ botId: "scout", threadIds: [], pages: [record("ffffffffffffffffffff", 1, [["x", "y"]])] })).toEqual({ pages: [], apps: [], files: [] });
   });

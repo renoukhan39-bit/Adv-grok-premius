@@ -1,6 +1,7 @@
 import { useLayoutEffect, type RefObject } from "react";
 
 import { cn } from "@/lib/cn";
+import { reducedMotion } from "@/lib/reduced-motion";
 
 export const BOT_PANEL_ID = "bot-panel";
 
@@ -18,10 +19,6 @@ export const sidePanelCls = (overlay: boolean, simple = false) => cn(
 
 const LEAVE_MS = 240;
 const LEAVE_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
-
-function reducedMotion(doc: Document): boolean {
-  return doc.documentElement.dataset.reducedMotion === "true" || doc.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
-}
 
 /** The panel is gone the moment it closes: focus has gone back and its keys are off. Beside the chat, an inert copy
  * of it is left in its place and slides back out over the window's edge, giving the chat its room back over the

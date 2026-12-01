@@ -1,6 +1,7 @@
-import { AppWindow, Brain, ChevronDown, FileText, Folder, Globe, Zap } from "lucide-react";
+import { AppWindow, Brain, ChevronDown, FileText, Folder, Globe, ImageIcon, Zap } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
+import { attachmentBasename } from "@/lib/composer-attachments";
 import { t } from "@/lib/i18n";
 import { usePageOpener } from "@/lib/page-open";
 import { shortPath } from "@/lib/short-path";
@@ -9,19 +10,18 @@ import { SIDEBAR_INLINE, useMediaQuery } from "@/lib/use-media-query";
 import { openBotThread, type Bot } from "@/state/store";
 import { AttachedFileChip } from "../AttachmentPreview";
 import { useDesktopCapabilities } from "../DesktopCapabilities";
+import { Select } from "../Select";
 import { skillSwitchOn, useManagedSkills } from "../bot-settings/SkillsSection";
 import type { SimplePageId } from "./page-registry";
 import { Card, CardLabel, NavRow } from "./rows";
 import { panelMemoryNotes } from "./memory-notes";
 import { useMemoryDoc } from "./use-memory-doc";
 import { useStoreDispatch } from "@/state/store-select";
-import { allLibraryItems, libraryItems, threadLabel } from "./library-items";
+import { allLibraryItems, filterLibraryItems, LIBRARY_KINDS, libraryItems, threadLabel, type LibraryKind } from "./library-items";
 import { useBotLibrary } from "./use-bot-library";
 
 /** Each group shows its newest few; Show all opens the rest in place. */
 export const LIBRARY_SHOWN = 20;
-
-const fileName = (path: string) => path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
 
 function ShowAll({ group, onClick }: { group: string; onClick: () => void }) {
   return (
@@ -43,7 +43,10 @@ export function LibraryTab({ bot, onOpen }: { bot: Bot; onOpen: (page: SimplePag
   const showThreads = useShowThreads();
   const remote = useBotLibrary(bot);
   const local = useMemo(() => libraryItems(bot), [bot]);
-  const { pages, apps, shared, unshared } = useMemo(() => allLibraryItems(bot, local, remote), [bot, local, remote]);
+  const items = useMemo(() => allLibraryItems(bot, local, remote), [bot, local, remote]);
+  const [query, setQuery] = useState("");
+  const [kind, setKind] = useState<LibraryKind>("all");
+  const { pages, apps, images, shared, unshared } = filterLibraryItems(items, kind, query, (threadId) => threadLabel(bot, threadId, showThreads));
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
   const shown = <T,>(group: string, items: T[]) => (open.has(group) ? items : items.slice(0, LIBRARY_SHOWN));
   const more = (group: string, items: readonly unknown[]): ReactNode => !open.has(group) && items.length > LIBRARY_SHOWN
@@ -79,7 +82,7 @@ export function LibraryTab({ bot, onOpen }: { bot: Bot; onOpen: (page: SimplePag
     </Card>
   );
 
-  if (pages.length + apps.length + shared.length + unshared.length === 0) {
+  if (items.pages.length + items.apps.length + items.images.length + items.shared.length + items.unshared.length === 0) {
     return (
       <div data-panel-tabpanel="library">
         <p data-panel-empty="library" className="px-3 py-7 text-center text-[13px] leading-[18px] text-ink-tertiary">
@@ -91,6 +94,18 @@ export function LibraryTab({ bot, onOpen }: { bot: Bot; onOpen: (page: SimplePag
   }
   return (
     <div data-panel-tabpanel="library">
+      <div className="mt-3 flex flex-wrap gap-2 px-3">
+        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)}
+          aria-label={t("botPanel.library.search")} placeholder={t("botPanel.library.search")}
+          className="min-w-0 flex-[1_1_9rem] rounded-lg border border-hairline/60 bg-inset px-3 py-1.5 text-[13px] text-ink outline-none placeholder:text-ink-tertiary focus:border-focus" />
+        <Select size="sm" aria-label={t("botPanel.library.kind")} value={kind}
+          onChange={(event) => setKind(event.target.value as LibraryKind)} className="max-w-full flex-[1_1_7rem]">
+          {LIBRARY_KINDS.map((value) => <option key={value} value={value}>{t(`botPanel.library.${value}`)}</option>)}
+        </Select>
+      </div>
+      {pages.length + apps.length + images.length + shared.length + unshared.length === 0 && (
+        <p role="status" className="px-3 py-7 text-center text-[13px] text-ink-secondary">{t("botPanel.library.noResults")}</p>
+      )}
       {pages.length > 0 && (
         <Card label={t("botPanel.library.pages")} anchor="pages">
           {shown("pages", pages).map((page) => (
@@ -110,6 +125,16 @@ export function LibraryTab({ bot, onOpen }: { bot: Bot; onOpen: (page: SimplePag
         </Card>
       )}
       {more("apps", apps)}
+      {images.length > 0 && (
+        <Card label={t("botPanel.library.images")} anchor="images">
+          {shown("images", images).map((image) => {
+            const label = threadLabel(bot, image.threadId, showThreads);
+            return <NavRow key={image.path} data-panel-row="image" icon={ImageIcon} title={<span title={image.name} className="block truncate">{image.name}</span>}
+              hint={label && <span className="block truncate">{label}</span>} onClick={() => showInChat(image.threadId, image.messageId)} />;
+          })}
+        </Card>
+      )}
+      {more("images", images)}
       {shared.length + unshared.length > 0 && (
         <section data-panel-card="files">
           <CardLabel>{t("botPanel.library.files")}</CardLabel>
@@ -122,7 +147,7 @@ export function LibraryTab({ bot, onOpen }: { bot: Bot; onOpen: (page: SimplePag
             {(open.has("files") ? unshared : unshared.slice(0, Math.max(0, LIBRARY_SHOWN - shared.length))).map((path) => (
               <li key={path} title={t("computer.files.notSharedHint")} className="flex min-w-0 items-center gap-2 rounded-lg border border-hairline/40 px-2.5 py-2">
                 <FileText size={14} className="shrink-0 text-ink-secondary" aria-hidden="true" />
-                <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{fileName(path)}</span>
+                <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{attachmentBasename(path)}</span>
                 <span className="shrink-0 text-[11px] text-ink-tertiary">{t("computer.files.notShared")}</span>
               </li>
             ))}

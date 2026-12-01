@@ -25,7 +25,9 @@ async function fixture(seen: { bot: boolean; hidden: readonly string[] }) {
       asked.push([...threadIds]);
       return threadIds.map((threadId, index) => ({ threadId, messageId: `app-${threadId}`, at: 10 - index, title: `App in ${threadId}` }));
     },
-    fileReplies: () => [],
+    fileReplies: (threadIds) => threadIds.includes("rui-private") ? [{
+      threadId: "rui-private", messageId: "private-image", at: 1, text: "", attachments: JSON.stringify([{ path: "/fixture/private.png", kind: "image", name: "private.png" }]),
+    }] : [],
   };
   const routes = [createBotLibraryRoutes({
     bot: (id) => (id === BOT.id ? BOT : null),
@@ -64,6 +66,7 @@ describe("GET /api/bots/:id/library", () => {
     expect(asked).toEqual([["open", "archived", "rui-private"]]);
     expect(answer.body.apps.map((app) => app.threadId)).toEqual(["open", "archived", "rui-private"]);
     expect(answer.body.pages.map((page) => page.title)).toEqual(["Menu"]);
+    expect(answer.body.files.map((file) => file.messageId)).toEqual(["private-image"]);
   });
 
   it("never names anything from a conversation this viewer cannot read", async () => {

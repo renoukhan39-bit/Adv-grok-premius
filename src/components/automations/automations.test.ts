@@ -98,6 +98,25 @@ describe("+ New", () => {
   });
 });
 
+it("offers the opt-in workflow builder on the local Automations page", async () => {
+  vi.stubEnv("VITE_WORKFLOW_BUILDER", "1");
+  vi.stubGlobal("location", { hostname: "127.0.0.1" });
+  const page = createElement(TriggersPage, { onBack: vi.fn(), onOpenRoom: vi.fn() });
+  fixture.state.config = {};
+  try {
+    const container = mount(page);
+    flushSync(() => button(container, "Workflow builder").click());
+    await vi.waitFor(() => expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain("Run workflow"));
+    fixture.state.config = { cloudHome: true };
+    flushSync(() => root!.render(createElement(TriggersPage, page.props)));
+    expect(container.textContent).not.toContain("Workflow builder");
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+  } finally {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  }
+});
+
 describe("the automation panel", () => {
   it("loads older runs on demand, keeps the live rows, and retries through the same history scope", async () => {
     const rows = Array.from({ length: 8 }, (_, index) => ({ id: `run-${index}`, routineId: webhook.id, botId: botA.id, status: "completed", scheduledFor: now - index * 60_000, output: `Result ${index}`, threadId: `thread-${index}` }));

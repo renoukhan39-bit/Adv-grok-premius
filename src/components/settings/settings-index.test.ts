@@ -96,6 +96,10 @@ describe("the pages", () => {
     expect(first("accent color", simple)).toMatchObject({ page: "appearance", anchor: "custom-themes" });
   });
 
+  it("finds the motion preference in Appearance in Simple mode", () => {
+    expect(first("reduced motion", fullContext({ advanced: false }))).toMatchObject({ id: "motion", page: "appearance", anchor: "look" });
+  });
+
   it("names Phone & devices the same on every place: there is no This server page", () => {
     for (const ctx of Object.values(PEOPLE)) expect(visiblePages(ctx).find((page) => page.id === "phone")?.labelKey).toBe("settings.section.phoneDevices");
     expect(JSON.stringify(SETTINGS_PAGES)).not.toContain("thisServer");

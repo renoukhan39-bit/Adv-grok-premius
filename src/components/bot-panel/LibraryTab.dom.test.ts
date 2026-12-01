@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { BotLibrary } from "../../../shared/bot-library";
+import { setRelayLink } from "@/lib/relay-server";
 import type { Bot, Message } from "@/state/store";
 
 const fixture = vi.hoisted(() => ({ dispatch: vi.fn(), opened: [] as string[] }));
@@ -57,7 +58,10 @@ beforeEach(() => {
       { threadId: "t9", messageId: "p9", at: 99, title: "Gone page", url: "https://eeeeeeeeeeeeeeeeeeee.mausbot.page/" },
     ],
     apps: [{ threadId: "t2", messageId: "a2", at: 80, title: "Quote calculator" }, { threadId: "t1", messageId: "m2", at: 60, title: "App m2" }],
-    files: [{ threadId: "t3", messageId: "f3", at: 5, attachments: [{ path: "/work/report.pdf", kind: "file", name: "report.pdf" }], links: ["/work/notes.md"] }],
+    files: [
+      { threadId: "t3", messageId: "f3", at: 5, attachments: [{ path: "/work/report.pdf", kind: "file", name: "report.pdf" }], links: ["/work/notes.md"] },
+      { threadId: "t2", messageId: "image-1", at: 3, attachments: [{ path: "/attachments/image-1.png", name: "Sketch.png", kind: "image" }], links: [] },
+    ],
   };
   vi.stubGlobal("fetch", vi.fn(async (input: string) => {
     const url = new URL(input, "http://x");
@@ -72,6 +76,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  setRelayLink(null);
   vi.unstubAllGlobals();
 });
 
@@ -106,6 +111,46 @@ it("opens a page by its link, and an app from another conversation at its messag
   fixture.dispatch.mockClear();
   await act(async () => (rows("app")[1]!.querySelector("button") ?? rows("app")[1]!).click());
   expect(fixture.dispatch.mock.calls).toEqual([[{ type: "focusMessage", threadId: "t1", messageId: "m2" }]]);
+});
+
+it("narrows the library by name and kind and opens an image at its exact conversation message", async () => {
+  await render(makeBot());
+  const initialRequests = [...requests];
+  const search = host.querySelector<HTMLInputElement>('[aria-label="Search library"]')!;
+  const kind = host.querySelector<HTMLSelectElement>('[aria-label="Artifact kind"]')!;
+  const type = (value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, value);
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await type("PRICING");
+  expect(rows("page").map((row) => row.textContent)).toEqual(["Price sheetPricing"]);
+  expect(rows("app").map((row) => row.textContent)).toEqual(["Quote calculatorPricing"]);
+  expect(rows("image").map((row) => row.textContent)).toEqual(["Sketch.pngPricing"]);
+  await act(async () => {
+    kind.value = "images";
+    kind.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(rows("page")).toHaveLength(0);
+  expect(rows("app")).toHaveLength(0);
+  await type("missing");
+  expect(host.querySelector('[role="status"]')?.textContent).toBe("No items match these filters.");
+  await type("sketch");
+  await act(async () => (rows("image")[0]!.querySelector("button") ?? rows("image")[0]!).click());
+  expect(fixture.dispatch).toHaveBeenCalledWith({ type: "switchTask", botId: "scout", threadId: "t2" });
+  expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "focusMessage", threadId: "t2", messageId: "image-1" });
+  expect(requests).toEqual(initialRequests);
+});
+
+it("discards an earlier connection's library even when the next connection has the same bot and thread IDs", async () => {
+  const bot = makeBot();
+  await render(bot);
+  expect(host.textContent).toContain("Sketch.png");
+  const fetch = vi.fn(async () => new Response(JSON.stringify({ pages: [], apps: [], files: [] })));
+  setRelayLink({ fetch, close: vi.fn() });
+  await render(bot);
+  expect(fetch).toHaveBeenCalledWith("/api/bots/scout/library", expect.objectContaining({ signal: expect.any(AbortSignal) }));
+  expect(host.textContent).not.toContain("Sketch.png");
+  expect(rows("app").map((row) => row.textContent)).toEqual(["App m2Launch plan"]);
 });
 
 it("names no conversation while the bot has only one, and shows what is loaded when the server cannot answer", async () => {

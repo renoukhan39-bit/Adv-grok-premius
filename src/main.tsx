@@ -8,6 +8,7 @@ import { t } from "./lib/i18n";
 import { loadPageLanguage } from "./lib/language-preference";
 import { applySkinChoice, readSkinChoice } from "./lib/skins";
 import { applyChatWidth, readChatWidth } from "./lib/chat-width";
+import { startMotionPreference } from "./lib/reduced-motion";
 import { applyFont, readFont } from "./lib/fonts";
 import { applySoftwareRendering } from "./lib/software-rendering";
 import { loadTheme, startTheme } from "./lib/theme/runtime";
@@ -24,6 +25,7 @@ import { serverFetch } from "./lib/relay-server";
 import "./styles.css";
 
 // Before first paint; settleInterfaceMode must run before applySkin writes omb-skin.
+startMotionPreference();
 settleInterfaceMode();
 applySkinChoice(readSkinChoice());
 applyFont(readFont());
